@@ -20,15 +20,13 @@ buildStructureUnder <- function(locale, plot) {
   jaspTools:::extract_ggplot_structure(plot)
 }
 
-compareStructuresUnder <- function(locale, old, new) {
-  oldPath <- tempfile(fileext = ".rds")
-  newPath <- tempfile(fileext = ".rds")
-  on.exit(unlink(c(oldPath, newPath)), add = TRUE)
-  saveRDS(old, oldPath)
-  saveRDS(new, newPath)
+comparePlotUnder <- function(locale, reference, plot) {
+  path <- tempfile(fileext = ".rds")
+  on.exit(unlink(c(path, jaspTools:::snapshotCandidatePath(path))), add = TRUE)
+  saveRDS(reference, path)
 
   withr::local_collate(locale)
-  jaspTools:::compare_ggplot_structure_snapshot(oldPath, newPath)
+  jaspTools:::expect_doppelganger_fallback(plot, "locale", snapshot_path = path)$passed
 }
 
 # Reorders a structure the way the previous code did: plain sort() under the
@@ -80,8 +78,8 @@ test_that("a snapshot built under C matches the same plot built under en_US.UTF-
   expect_identical(builtInC, builtInEnUS)
   expect_identical(names(builtInC$layer_data[[1]]), sort(names(builtInC$layer_data[[1]]), method = "radix"))
 
-  expect_true(compareStructuresUnder("en_US.UTF-8", builtInC, builtInEnUS))
-  expect_true(compareStructuresUnder("C", builtInEnUS, builtInC))
+  expect_true(comparePlotUnder("en_US.UTF-8", builtInC, p))
+  expect_true(comparePlotUnder("C", builtInEnUS, p))
 })
 
 test_that("snapshots recorded in the old, collation-dependent order still match", {
@@ -95,11 +93,11 @@ test_that("snapshots recorded in the old, collation-dependent order still match"
   # Recorded on macOS (en_US) with the old code, compared on a Linux runner (C)
   recordedInEnUS <- reorderWithCollation(current, "en_US.UTF-8")
   expect_false(identical(names(recordedInEnUS$layer_data[[1]]), names(current$layer_data[[1]])))
-  expect_true(compareStructuresUnder("C", recordedInEnUS, current))
+  expect_true(comparePlotUnder("C", recordedInEnUS, p))
 
   # Recorded in C with the old code, compared on a machine using en_US
   recordedInC <- reorderWithCollation(current, "C")
-  expect_true(compareStructuresUnder("en_US.UTF-8", recordedInC, buildStructureUnder("en_US.UTF-8", p)))
+  expect_true(comparePlotUnder("en_US.UTF-8", recordedInC, p))
 })
 
 test_that("the structural comparison still fails on a real data difference", {
@@ -111,5 +109,5 @@ test_that("the structural comparison still fails on a real data difference", {
   changed <- reorderWithCollation(current, "en_US.UTF-8")
   changed$layer_data[[1]]$y <- changed$layer_data[[1]]$y + 1
 
-  expect_false(compareStructuresUnder("C", changed, current))
+  expect_false(comparePlotUnder("C", changed, localePlot()))
 })
