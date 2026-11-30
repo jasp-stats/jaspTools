@@ -9,13 +9,19 @@
 #' @param installJaspCorePkgs (optional) Boolean. Should jaspTools install jaspBase and jaspGraphs?
 #' @param quiet (optional) Boolean. Should the installation of R packages produce output?
 #' @param force (optional) Boolean. Should a fresh installation of jaspBase, jaspGraphs and the JASP analysis modules proceed if they are already installed on your system? This is ignored if installJaspCorePkgs = FALSE.
-#' @param jaspVersion (optional) Character. The JASP version to run the analyses with: \code{"development"} (the default), or
-#'   the tag of a jaspSyntax release built from a JASP version, e.g. \code{"v0.99.1"}. Defaults to the environment variable
+#' @param jaspVersion (optional) Character. The JASP version to run the analyses with: \code{"development"} (the default),
+#'   \code{"release"} (the current JASP release, with the jaspSyntax of the jasp-stats R-universe), or the tag of a jaspSyntax
+#'   release built from a JASP version, e.g. \code{"v0.99.1"}. Defaults to the environment variable
 #'   \code{JASPTOOLS_JASP_VERSION} when that is set, so CI can choose it.
 #'
 #' @details
 #' With \code{jaspVersion = "development"} jaspTools uses jasp-desktop's development branch and the jaspSyntax that is
-#' installed (on CI, jaspSyntax master, which jaspTools brings along).
+#' installed: jaspSyntax development, which jaspTools brings along (its Remotes).
+#'
+#' With \code{jaspVersion = "release"} jaspTools uses the jaspSyntax that is installed, which should be the one of the
+#' jasp-stats R-universe (built from jaspSyntax master, which follows the JASP releases), and takes the html files and
+#' data sets from the jasp-desktop commit its library was built from. Install it first with
+#' \code{install.packages("jaspSyntax", repos = "https://jasp-stats.r-universe.dev")}.
 #'
 #' With the tag of a JASP version, jaspTools installs, also on CI, jaspSyntax at that tag with the SyntaxInterface library
 #' of that release, and takes the html files and data sets from the jasp-desktop commit that library was built from.
@@ -79,7 +85,12 @@ setupJaspTools <- function(pathJaspDesktop = NULL, installJaspModules = FALSE, i
   if (.isSetupComplete()) # in case the setup is performed multiple times
     .removeCompletedSetupFiles()
 
-  if (!isDevelopmentJaspVersion(version)) {
+  if (isInstalledReleaseJaspVersion(version)) {
+    # The html files and data sets of the jasp-desktop commit that the installed (R-universe) library was built from.
+    version[["jaspDesktop"]] <- list(ref = installedJaspSyntaxDesktopSha())
+    message("Using the installed jaspSyntax, with the SyntaxInterface library of release ",
+            installedJaspSyntaxProvenance()[["release_tag"]], "\n")
+  } else if (!isDevelopmentJaspVersion(version)) {
     message("Installing jaspSyntax of JASP ", version[["jaspVersion"]], "...\n")
     installJaspVersionSyntax(version, quiet = quiet, force = force)
     # The html files and data sets of the jasp-desktop commit that this jaspSyntax library was built from.
@@ -125,7 +136,10 @@ printSetupArgs <- function(pathJaspDesktop, installJaspModules, installJaspCoreP
 # jaspSyntax is installed at that tag, with the SyntaxInterface library of that release. Its configure records in the
 # installed package (libs/SyntaxInterface.provenance) the jasp-desktop commit the library was built from; the html
 # files and data sets are taken from that commit.
-# "development" is no release: jasp-desktop's development branch with the jaspSyntax that is installed.
+# "development" is no release: jasp-desktop's development branch with the jaspSyntax that is installed (jaspSyntax
+# development, the Remotes of jaspTools).
+# "release" is the current JASP release: the jaspSyntax that is installed, from the R-universe (jaspSyntax master), with
+# the html files and data sets of the jasp-desktop commit its library was built from.
 # jaspBase is not part of it: jaspSyntax does not use it, the module's own jaspBase runs the analyses.
 
 jaspSyntaxReleaseRepo <- "jasp-stats/jaspSyntax"
@@ -139,19 +153,26 @@ isDevelopmentJaspVersion <- function(version) {
   identical(version[["jaspVersion"]], "development")
 }
 
+isInstalledReleaseJaspVersion <- function(version) {
+  identical(version[["jaspVersion"]], "release")
+}
+
 readJaspVersion <- function(jaspVersion) {
   if (!is.character(jaspVersion) || length(jaspVersion) != 1L || is.na(jaspVersion) || !nzchar(jaspVersion))
-    stop("`jaspVersion` must be \"development\" or the tag of a JASP version, e.g. \"v0.99.1\".", call. = FALSE)
+    stop("`jaspVersion` must be \"development\", \"release\" or the tag of a JASP version, e.g. \"v0.99.1\".", call. = FALSE)
 
   if (identical(jaspVersion, "development"))
     return(list(jaspVersion = "development", jaspDesktop = list(ref = "development")))
+
+  if (identical(jaspVersion, "release"))
+    return(list(jaspVersion = "release"))
 
   # The tag ends up in URLs and in an environment variable of the configure script of jaspSyntax.
   if (!grepl("^[A-Za-z0-9._-]+$", jaspVersion))
     stop("`jaspVersion` \"", jaspVersion, "\" is not a tag: only letters, digits, '.', '_' and '-' are allowed.", call. = FALSE)
 
   if (!jaspSyntaxReleaseExists(jaspVersion))
-    stop(jaspSyntaxReleaseRepo, " has no release ", jaspVersion, " with SyntaxInterface libraries. Use \"development\" or ",
+    stop(jaspSyntaxReleaseRepo, " has no release ", jaspVersion, " with SyntaxInterface libraries. Use \"development\", \"release\" or ",
          "the tag of one of its releases (see https://github.com/", jaspSyntaxReleaseRepo, "/releases).", call. = FALSE)
 
   list(jaspVersion = jaspVersion)
@@ -167,12 +188,21 @@ jaspSyntaxReleaseExists <- function(jaspVersion) {
 }
 
 # The jasp-desktop commit that the SyntaxInterface library of the installed jaspSyntax was built from.
-installedJaspSyntaxDesktopSha <- function(version) {
-  tag  <- version[["jaspVersion"]]
+# With a version, that library must be of its release; without, any release will do ("release": the R-universe one).
+installedJaspSyntaxDesktopSha <- function(version = NULL) {
   prov <- installedJaspSyntaxProvenance()
-  if (!identical(unname(prov["release_tag"]), tag))
-    stop("The installed jaspSyntax has the SyntaxInterface library of release ",
-         if (is.na(prov["release_tag"])) "<unknown>" else prov["release_tag"], ", not of ", tag, ".", call. = FALSE)
+  if (is.null(version)) {
+    tag <- unname(prov["release_tag"])
+    if (is.na(tag) || !nzchar(tag))
+      stop("The installed jaspSyntax does not record the release of its SyntaxInterface library. With jaspVersion = \"release\", ",
+           "install jaspSyntax from the R-universe first: install.packages(\"jaspSyntax\", repos = \"https://jasp-stats.r-universe.dev\").",
+           call. = FALSE)
+  } else {
+    tag <- version[["jaspVersion"]]
+    if (!identical(unname(prov["release_tag"]), tag))
+      stop("The installed jaspSyntax has the SyntaxInterface library of release ",
+           if (is.na(prov["release_tag"])) "<unknown>" else prov["release_tag"], ", not of ", tag, ".", call. = FALSE)
+  }
 
   sha <- unname(prov["source_bundle_jasp_desktop_sha"])
   if (is.na(sha) || !grepl("^[0-9a-f]{40}$", sha))

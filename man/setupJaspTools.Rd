@@ -24,8 +24,9 @@ setupJaspTools(
 
 \item{force}{(optional) Boolean. Should a fresh installation of jaspBase, jaspGraphs and the JASP analysis modules proceed if they are already installed on your system? This is ignored if installJaspCorePkgs = FALSE.}
 
-\item{jaspVersion}{(optional) Character. The JASP version to run the analyses with: \code{"development"} (the default), or
-the tag of a jaspSyntax release built from a JASP version, e.g. \code{"v0.99.1"}. Defaults to the environment variable
+\item{jaspVersion}{(optional) Character. The JASP version to run the analyses with: \code{"development"} (the default),
+\code{"release"} (the current JASP release, with the jaspSyntax of the jasp-stats R-universe), or the tag of a jaspSyntax
+release built from a JASP version, e.g. \code{"v0.99.1"}. Defaults to the environment variable
 \code{JASPTOOLS_JASP_VERSION} when that is set, so CI can choose it.}
 }
 \description{
@@ -35,7 +36,12 @@ If no parameters are supplied the function will interactively ask for the locati
 }
 \details{
 With \code{jaspVersion = "development"} jaspTools uses jasp-desktop's development branch and the jaspSyntax that is
-installed (on CI, jaspSyntax master, which jaspTools brings along).
+installed: jaspSyntax development, which jaspTools brings along (its Remotes).
+
+With \code{jaspVersion = "release"} jaspTools uses the jaspSyntax that is installed, which should be the one of the
+jasp-stats R-universe (built from jaspSyntax master, which follows the JASP releases), and takes the html files and
+data sets from the jasp-desktop commit its library was built from. Install it first with
+\code{install.packages("jaspSyntax", repos = "https://jasp-stats.r-universe.dev")}.
 
 With the tag of a JASP version, jaspTools installs, also on CI, jaspSyntax at that tag with the SyntaxInterface library
 of that release, and takes the html files and data sets from the jasp-desktop commit that library was built from.
