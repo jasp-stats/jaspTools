@@ -77,6 +77,21 @@ test_that("the resources come from the jasp-desktop commit the installed library
   expect_error(installedJaspSyntaxDesktopSha(version), "does not record which jasp-desktop commit")
 })
 
+test_that("release uses the installed jaspSyntax and the jasp-desktop commit of its library", {
+  version <- readJaspVersion("release")
+  expect_false(isDevelopmentJaspVersion(version))
+  expect_true(isInstalledReleaseJaspVersion(version))
+  expect_false(isInstalledReleaseJaspVersion(readJaspVersion("development")))
+
+  sha <- "1204d1892b1233af145bb548fe80719f331ea693"
+  local_mocked_bindings(installedJaspSyntaxProvenance = function()
+    c(release_tag = "v0.99.1", source_bundle_jasp_desktop_sha = sha))
+  expect_identical(installedJaspSyntaxDesktopSha(), sha)
+
+  local_mocked_bindings(installedJaspSyntaxProvenance = function() c(release_tag = NA_character_))
+  expect_error(installedJaspSyntaxDesktopSha(), "does not record the release.*R-universe")
+})
+
 test_that("the provenance of the installed jaspSyntax is read from the file configure writes", {
   skip_if_not(nzchar(system.file(package = "jaspSyntax")), "jaspSyntax is not installed")
   prov <- installedJaspSyntaxProvenance()

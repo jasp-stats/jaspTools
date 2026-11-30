@@ -30,7 +30,7 @@ Suggests:
   jaspBase,
   withr
 Remotes:
-  jasp-stats/jaspBase
-Additional_repositories: https://jasp-stats.r-universe.dev
+  jasp-stats/jaspBase,
+  jasp-stats/jaspSyntax@development
 Roxygen: list(markdown = TRUE)
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.0
