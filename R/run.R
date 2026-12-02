@@ -296,7 +296,8 @@ reinstallChangedModules <- function() {
       } else {
         # to prevent the installation output from cluttering the console on each analysis run, we do this quietly.
         # however, it is kinda nice to show errors, so we call the function again here and allow it to print this time (tryCatch/sink doesn't catch the installation failure reason).
-        install.packages(modulePath, type = "source", repos = NULL, quiet = TRUE, INSTALL_opts = "--no-multiarch")
+        # This needs quiet = FALSE: with quiet = TRUE install.packages() discards the output of R CMD INSTALL, error included.
+        install.packages(modulePath, type = "source", repos = NULL, quiet = FALSE, INSTALL_opts = "--no-multiarch")
         if (!moduleName %in% installed.packages())
           stop("The installation of ", moduleName, " failed; you will need to fix the issue that prevents `install.packages()` from installing the module before any analysis will work")
       }
