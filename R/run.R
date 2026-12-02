@@ -126,8 +126,15 @@ runQuietly <- function(fun, args, quiet) {
   if (!quiet)
     return(do.call(fun, args))
 
-  sink(tempfile())
-  on.exit(suppressWarnings(sink(NULL)), add = TRUE)
+  # Remove the output file afterwards: an analysis can reseed the C rand() that tempfile() names come from (bsts does,
+  # with its seed), so the same names come back every run, and with the files left behind tempfile() eventually fails
+  # with "cannot find unused tempfile name".
+  outputFile <- tempfile()
+  sink(outputFile)
+  on.exit({
+    suppressWarnings(sink(NULL))
+    unlink(outputFile)
+  }, add = TRUE)
   withCallingHandlers(
     do.call(fun, args),
     warning = function(w) {
