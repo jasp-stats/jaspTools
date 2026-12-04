@@ -115,3 +115,12 @@ test_that("the R syntax of an analysis of a JASP file gives the results JASP sav
   expect_identical(results$status, "complete")
   expect_equal_jasp_file(results, jaspFile, 1)
 })
+
+test_that("an analysis exported without R wrapper has no R syntax", {
+  # The R wrapper of jaspDescriptives::Descriptives, and an analysis a module without R wrappers exports
+  wrapper  <- function(data = NULL, version = "0.95", formula = NULL, ...) NULL
+  analysis <- function(jaspResults, dataset, options) NULL
+
+  expect_true(jaspTools:::isAnalysisRWrapper(wrapper))
+  expect_false(jaspTools:::isAnalysisRWrapper(analysis))
+})

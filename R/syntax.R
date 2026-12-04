@@ -78,6 +78,9 @@ jaspFileAnalysisSyntax <- function(jaspFile, index) {
   if (!record$name %in% getNamespaceExports(moduleName))
     return(NULL)
 
+  if (!isAnalysisRWrapper(getExportedValue(moduleName, record$name)))
+    return(NULL)
+
   info    <- jaspSyntax::resolveAnalysisQml(find.package(moduleName), record$name)
   version <- if (is.null(record$moduleVersion) || !nzchar(record$moduleVersion)) info$version else record$moduleVersion
 
@@ -87,6 +90,11 @@ jaspFileAnalysisSyntax <- function(jaspFile, index) {
 
   jaspSyntax::analysisSyntax(info$qmlFile, record$options, moduleName = moduleName, analysisName = record$name,
                              version = version, preloadData = info$preloadData)
+}
+
+# A module without R wrappers exports the analysis itself, function(jaspResults, dataset, options): no R syntax runs it.
+isAnalysisRWrapper <- function(fun) {
+  is.function(fun) && !"jaspResults" %in% names(formals(fun))
 }
 
 # Runs `syntax` (from jaspFileAnalysisSyntax) on the data of `jaspFile`, as the test generated from it does.
