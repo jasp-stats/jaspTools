@@ -89,3 +89,19 @@ test_that("expect_equal_tables fails when ref is empty but test is not", {
     expect_equal_tables(list(list(x = 1)), list())
   )
 })
+
+test_that("expect_equal_tables fails when an empty ref meets a missing table", {
+  # NULL is what a results path gives when the table was renamed or removed
+  # (the failure message reads the last jaspTools run, which this test does not have)
+  local_mocked_bindings(getEmptyTestMsg = function(expectationFn) "no table at this path")
+  expect_failure(expect_equal_tables(NULL, list()), "no table at this path")
+})
+
+test_that("generated example tests expect an empty table to stay empty", {
+  results <- list(results = list(
+    casewise = list(data = list(), schema = list(fields = list()), title = "Casewise Diagnostics")
+  ))
+  block <- generateExampleTestBlock("RegressionLinear", 1, 1, "Example.jasp", "library", results)
+  expect_match(block, 'table <- results[["results"]][["casewise"]][["data"]]', fixed = TRUE)
+  expect_match(block, "jaspTools::expect_equal_tables(table,\n    list())", fixed = TRUE)
+})
