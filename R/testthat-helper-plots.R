@@ -681,6 +681,54 @@ normalize_snapshot_structure <- function(x) {
   x
 }
 
+# Ordering helpers for the structural snapshot. Plain sort()/order() follow the
+# collation of the current locale, so a snapshot recorded on macOS (en_US) would
+# not match one built on a Linux CI runner (C/C.UTF-8). The radix method always
+# sorts in the C locale, independent of the session's collation.
+locale_independent_order <- function(x) {
+  order(x, method = "radix")
+}
+
+locale_independent_sort <- function(x) {
+  sort(x, method = "radix")
+}
+
+# Recursively put the columns of data frames and the elements of named lists in
+# locale-independent order. The character vectors that hold sorted names (layer
+# mappings and scale aesthetics) are re-sorted as well.
+canonicalize_snapshot_order <- function(x, .name = NULL) {
+  if (is.data.frame(x)) {
+    if (ncol(x) > 0)
+      x <- x[, locale_independent_order(names(x)), drop = FALSE]
+    return(x)
+  }
+
+  if (is.character(x) && !is.null(.name) && .name %in% c("mapping", "aesthetics"))
+    return(locale_independent_sort(x))
+
+  if (!is.list(x))
+    return(x)
+
+  nms <- names(x)
+  if (!is.null(nms)) {
+    x <- x[locale_independent_order(nms)]
+    nms <- names(x)
+    for (i in seq_along(x)) {
+      value <- canonicalize_snapshot_order(x[[i]], .name = nms[[i]])
+      if (!is.null(value))
+        x[[i]] <- value
+    }
+  } else {
+    for (i in seq_along(x)) {
+      value <- canonicalize_snapshot_order(x[[i]])
+      if (!is.null(value))
+        x[[i]] <- value
+    }
+  }
+
+  x
+}
+
 compare_ggplot_structure_snapshot <- function(old, new) {
   .structuralDiffEnv$lastDiff <- NULL
 
@@ -695,6 +743,13 @@ compare_ggplot_structure_snapshot <- function(old, new) {
   # Normalize both sides so old snapshots (with waiver objects) match new ones
   oldStructure <- normalize_snapshot_structure(oldStructure)
   newStructure <- normalize_snapshot_structure(newStructure)
+
+  # Snapshots recorded before the ordering became locale-independent have their
+  # columns/elements in the collation order of the recording machine (e.g.,
+  # "PANEL" between "linewidth" and "width" in en_US, but first in C). Bring both
+  # sides into the same order so such snapshots need no re-recording.
+  oldStructure <- canonicalize_snapshot_order(oldStructure)
+  newStructure <- canonicalize_snapshot_order(newStructure)
 
   tol <- getOption("jaspTools.plotStructure.tolerance", 1e-6)
   result <- all.equal(
@@ -770,7 +825,7 @@ normalize_data_frame_for_snapshot <- function(df) {
 
   df <- as.data.frame(df, stringsAsFactors = FALSE)
   if (ncol(df) > 0)
-    df <- df[, sort(names(df)), drop = FALSE]
+    df <- df[, locale_independent_order(names(df)), drop = FALSE]
 
   for (nm in names(df)) {
     col <- df[[nm]]
@@ -811,7 +866,7 @@ normalize_named_list <- function(x, .depth = 0L) {
     return(deparse(x))
 
   if (is.list(x) && !is.null(names(x))) {
-    x <- x[sort(names(x))]
+    x <- x[locale_independent_order(names(x))]
     x <- lapply(x, normalize_named_list, .depth = .depth + 1L)
     return(x)
   }
@@ -833,7 +888,7 @@ extract_layer_spec <- function(layer) {
     geom = class(layer$geom)[1],
     stat = class(layer$stat)[1],
     position = class(layer$position)[1],
-    mapping = if (is.null(layer$mapping)) NULL else sort(names(layer$mapping)),
+    mapping = if (is.null(layer$mapping)) NULL else locale_independent_sort(names(layer$mapping)),
     aes_params = normalize_named_list(layer$aes_params),
     stat_params = normalize_named_list(layer$stat_params)
   )
@@ -871,7 +926,7 @@ extract_scale_spec <- function(plot) {
 
     list(
       class = class(scale)[1],
-      aesthetics = if (is.null(scaleAes)) NULL else sort(scaleAes),
+      aesthetics = if (is.null(scaleAes)) NULL else locale_independent_sort(scaleAes),
       trans = transName
     )
   })
