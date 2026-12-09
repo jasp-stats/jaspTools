@@ -46,12 +46,42 @@ test_that("a generated test runs the R syntax of the analysis, or the analysis o
   syntax <- 'jaspTTests::TTestOneSample(\n          data = NULL,\n          version = "0.96.5",\n          dependent = ~ Weight)'
 
   lines <- runFromJaspFileLines("library", "Weight Gain.jasp", 2, syntax)
-  expect_identical(lines[[2]], '  jaspFile <- testthat::test_path("jaspfiles", "library", "Weight Gain.jasp")')
+  expect_identical(lines[[2]], '  jaspFile <- libraryExamplePath("Weight Gain.jasp")')
   expect_identical(lines[[4]], paste0("  results <- jaspTools::runAnalysisSyntax(jaspFile = jaspFile, ", syntax, ")"))
   expect_length(parse(text = lines), 3L)
 
-  lines <- runFromJaspFileLines("library", "Weight Gain.jasp", 2)
+  lines <- runFromJaspFileLines("other", "Weight Gain.jasp", 2)
+  expect_identical(lines[[2]], '  jaspFile <- testthat::test_path("jaspfiles", "other", "Weight Gain.jasp")')
   expect_identical(lines[[4]], "  results <- jaspTools::runAnalysisFromJaspFile(jaspFile, 2)")
+})
+
+test_that("generated library tests look for examples in the checkout and the installed module", {
+  modulePath <- withr::local_tempdir()
+  testDir <- file.path(modulePath, "tests", "testthat")
+  dir.create(testDir, recursive = TRUE)
+  withr::local_dir(testDir)
+
+  filename <- "Weight Gain.jasp"
+  locations <- file.path(modulePath, c("tests/testthat/jaspfiles/library", "examples", "inst/examples"))
+  installedExample <- file.path(modulePath, "installed", "examples", filename)
+  generated <- new.env(parent = baseenv())
+  generated$context <- identity
+  generated$system.file <- function(..., package, mustWork) {
+    expect_identical(c(...), c("examples", filename))
+    expect_identical(package, "jaspTTests")
+    expect_true(mustWork)
+    installedExample
+  }
+  text <- generateExampleTestFileContent("Weight Gain", "Weight Gain", "library", list(), "jaspTTests")
+  eval(parse(text = text), generated)
+  expect_identical(generated$libraryExamplePath(filename), installedExample)
+
+  for (location in rev(locations)) {
+    dir.create(location, recursive = TRUE)
+    path <- file.path(location, filename)
+    file.create(path)
+    expect_identical(normalizePath(generated$libraryExamplePath(filename)), normalizePath(path))
+  }
 })
 
 test_that("runAnalysisSyntax refuses what is not a call of an R wrapper", {

@@ -22,8 +22,7 @@ ignored when \code{path} is provided.}
 \item{module.dir}{String path to the module directory. If missing, uses the current
 working directory.}
 
-\item{source}{Character vector specifying which source folders under
-\code{tests/testthat/jaspfiles/} to process. Allowed values are
+\item{source}{Character vector specifying which example sources to process. Allowed values are
 \code{"library"}, \code{"verified"}, and \code{"other"}. Defaults to all
 three when \code{overwrite = FALSE} and to \code{c("library", "other")}
 when \code{overwrite = TRUE}. If \code{"verified"} is included and
@@ -48,6 +47,11 @@ test files in the module's \code{tests/testthat} directory. Each JASP file becom
 single test file named \code{test-{source}-{basename}.R}, where \code{{source}} is the
 source folder name (\code{library}, \code{verified}, or \code{other}) and \code{{basename}}
 is the original JASP filename without the .jasp extension.
+
+The \code{"library"} source also includes files in \code{examples/} and
+\code{inst/examples/}. For duplicate filenames, \code{tests/testthat/jaspfiles/library/}
+takes precedence, followed by \code{examples/} and \code{inst/examples/}.
+Generated library tests can also use the example files in an installed module.
 
 If a JASP file contains multiple analyses, they are included as separate \code{test_that()}
 blocks within the same test file.
