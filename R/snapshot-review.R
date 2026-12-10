@@ -114,9 +114,17 @@ writeSnapshotReview <- function(modulePath, ids, output, open) {
   data <- paste0('<script type="application/json" id="review-data">', data, "</script>")
   assets <- system.file("snapshot-review", package = "jaspTools", mustWork = TRUE)
   template <- readLines(file.path(assets, "index.html"), encoding = "UTF-8", warn = FALSE)
-  scripts <- file.path(assets, c("table-format.js", "review.js"))
-  license <- snapshotText(file.path(assets, "JASP-Desktop-LICENSE.txt"))
-  js <- paste0("/*\n", license, "\n*/\n", paste(vapply(scripts, snapshotText, ""), collapse = "\n"))
+  js <- snapshotText(file.path(assets, "review.js"))
+  if (length(ids) && any(endsWith(ids, ".table.json")) && .isSetupComplete()) {
+    htmlDir <- getPkgOption("html.dir")
+    scripts <- file.path(htmlDir, "js", c("underscore-min.js", "utils.js"))
+    if (length(htmlDir) && nzchar(htmlDir) && all(file.exists(scripts))) {
+      license <- snapshotText(file.path(assets, "JASP-Desktop-LICENSE.txt"))
+      js <- paste0("/* JASP Desktop utils.js, AGPL-3.0-or-later\n",
+                   "https://github.com/jasp-stats/jasp-desktop (Desktop/html/js/utils.js)\n", license, "\n*/\n",
+                   paste(vapply(scripts, snapshotText, ""), collapse = "\n"), "\n", js)
+    }
+  }
   replacements <- list("/* SNAPSHOT_REVIEW_CSS */" = snapshotText(file.path(assets, "review.css")),
                        "/* SNAPSHOT_REVIEW_JS */" = js,
                        "<!-- SNAPSHOT_REVIEW_DATA -->" = data)

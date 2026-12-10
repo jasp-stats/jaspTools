@@ -1,5 +1,7 @@
 (() => {
   "use strict";
+  window.globSet = {pExact: false, decimals: "", normalizedNotation: true};
+  const hasFormatter = typeof createColumns === "function" && typeof formatColumn === "function";
   const {items} = JSON.parse(document.getElementById("review-data").textContent);
   const byId = id => document.getElementById(id);
   const decisions = new Map(), drafts = new Map(), history = [];
@@ -7,8 +9,9 @@
   const status = item => item.candidateHash == null ? "reference" : decisions.get(item.id)?.action || "pending";
   let current = (items.find(item => status(item) === "pending") || items[0])?.id;
   const modeLabels = {diff: "Visual differences", candidate: "Candidate", baseline: "Baseline"};
-  const tableModeLabels = {diff: "Differences (formatted)", precision: "Differences (full precision)",
-    candidate: "Candidate (formatted)", baseline: "Baseline (formatted)"};
+  const tableModeLabels = hasFormatter ?
+    {diff: "Differences (formatted)", precision: "Differences (full precision)", candidate: "Candidate (formatted)", baseline: "Baseline (formatted)"} :
+    {diff: "Differences (full precision)", candidate: "Candidate (full precision)", baseline: "Baseline (full precision)"};
   let drawn, mode;
 
   function el(tag, text, className) {
@@ -69,7 +72,7 @@
     if (item.old != null && item.new != null) return labels;
     const side = item.new == null ? "baseline" : "candidate";
     const modes = {[side]: labels[side]};
-    if (item.kind === "table") modes.raw = modeLabels[side] + " (full precision)";
+    if (item.kind === "table" && hasFormatter) modes.raw = modeLabels[side] + " (full precision)";
     return modes;
   }
 
@@ -236,14 +239,43 @@
     target.append(list);
   }
 
+  // Keep the visible exponent in plain text so the reviewer can compare digits
+  // and highlight them without inserting snapshot markup in the document.
+  const digits = "0123456789+-−", superscripts = "⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻⁻";
+  function cellText(content, template) {
+    const text = content === undefined ? "" : String(content);
+    if (!/[<&]/.test(text)) return text;
+    template.innerHTML = text;
+    for (const hidden of template.content.querySelectorAll(".do-not-copy, script, style"))
+      hidden.remove();
+    for (const sup of template.content.querySelectorAll("sup"))
+      sup.textContent = sup.textContent.replace(/[0-9+−-]/g, digit => superscripts[digits.indexOf(digit)]);
+    return template.content.textContent;
+  }
+
+  function formattedRows(table) {
+    const rows = table?.data ?? [];
+    if (!rows.length) return [];
+    const fields = table.schema.fields;
+    const notes = table.footnotes ?? [];
+    const {columns} = createColumns(fields, rows.map(row => Object.assign(Object.create(null), row)), notes);
+    const displayed = rows.map(() => Object.create(null));
+    const template = el("template");
+    fields.forEach((field, j) => {
+      const cells = formatColumn(columns[j], field.type, field.format, !table.casesAcrossColumns, field.combine, notes);
+      cells.forEach((cell, i) => { displayed[i][field.name] = cellText(cell.content, template); });
+    });
+    return displayed;
+  }
+
   function showTable(item, mode, current, target) {
     const compare = mode === "diff" || mode === "precision";
     const previous = compare ? item.old : null;
     let display = [], oldDisplay = [];
-    if (mode !== "precision" && mode !== "raw") {
+    if (hasFormatter && mode !== "precision" && mode !== "raw") {
       try {
-        display = window.snapshotTableDisplay(current);
-        oldDisplay = window.snapshotTableDisplay(previous);
+        display = formattedRows(current);
+        oldDisplay = formattedRows(previous);
       } catch (error) {
         display = []; oldDisplay = [];
         target.append(el("p", "JASP could not format this table. Showing full-precision values. " + error.message, "caption"));

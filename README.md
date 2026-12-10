@@ -197,6 +197,11 @@ as do integer fields, missing values, column definitions and footnotes.
 The module test uses the value supplied by the analysis regardless of how
 many digits JASP prints.
 
+The defaults were tested on deterministic Quality Control fits. For
+optimizer or MCMC results, repeat the fit with the test seed on supported
+platforms. Set a table or column tolerance that covers the observed variation
+and still detects the smallest change that matters for that result.
+
 Set defaults at the top of a test file, or override them for one table or a
 column identified by its schema name. For example, an older module might
 return its p-values in an ordinary numeric column named `p`.
@@ -217,8 +222,10 @@ with `refresh = TRUE` on the chosen reference platform and review the staged
 changes before accepting them.
 
 The jaspTools test runners keep accepted snapshots even if a test passes, fails,
-is skipped, or is removed. Delete obsolete references explicitly. For modules
-also run directly with serial testthat, put `jaspTools::preserveSnapshotReferences()`
+is skipped, or is removed. Delete obsolete references explicitly. Modules with
+accepted Markdown snapshots under `_snaps` run serially so testthat can
+preserve those references. For modules also run directly with serial testthat,
+put `jaspTools::preserveSnapshotReferences()`
 once in `tests/testthat/setup-snapshots.R`.
 Regeneration reports previously named outputs that would lose their expectation.
 When retiring an output intentionally, remove its expectation and reference
@@ -272,11 +279,12 @@ result$snapshotReviews
 reviewSnapshots(modulePath = "../jaspFrequencies")
 ```
 
-Tables open with differences highlighted using JASP's default number formatting.
+Tables use the Desktop formatter installed by `setupJaspTools()`.
 Click the preview or press **T** to see the full-precision differences, then the
 formatted candidate, the formatted baseline, and the formatted differences again.
 When only a candidate or baseline exists, the same control toggles between
-its formatted and full-precision values.
+its formatted and full-precision values. Without Desktop resources, all views
+show full precision. The generated HTML works offline in either case.
 A changed cell stays shaded even when both values round to the same number.
 Footnotes appear below the table. Expand **Change details** for exact values,
 numeric deltas and the first differing decimal place.

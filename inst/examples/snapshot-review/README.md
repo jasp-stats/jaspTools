@@ -16,7 +16,8 @@ Each call copies the example tests and their accepted snapshots to a fresh tempo
 | Analysis summary | The HTML summary changes the mean with the cloak from 5.00 to 5.50. |
 | Group means | The second bar rises from 5.00 to 5.50. |
 
-In the t-test example the shaded statistic prints the same way on both sides.
+With the Desktop resources installed by `setupJaspTools()`, the shaded t-test
+statistic prints the same way on both sides. Otherwise the report opens at full precision.
 Click the table to see the differing digit at full precision, then click through
 the formatted candidate and baseline. Figures and HTML cycle from differences
 to candidate to baseline. Use **Accept** or **Decline** above the

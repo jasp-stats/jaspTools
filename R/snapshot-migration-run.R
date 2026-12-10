@@ -1,7 +1,6 @@
 # Preserve the test's UTF-8 BOM, line endings and final newline when applying
 # the source planner's line edits.
 migrationSourceBytes <- function(lines, original) {
-  if (is.raw(lines)) return(lines)
   source <- rawToChar(original)
   bom <- as.raw(c(0xef, 0xbb, 0xbf))
   hasBOM <- identical(utils::head(original, 3L), bom)
