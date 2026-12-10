@@ -48,19 +48,25 @@ preserveSnapshotReferences <- function(.local_envir = testthat::teardown_env()) 
   if (identical(utils::getFromNamespace("snapshot_cleanup", "testthat"), keepUnvisitedSnapshots))
     return(invisible(NULL))
 
-  # Inline Markdown references are written separately, as each test file ends.
-  # testthat has already compared existing entries and staged any differences.
-  # Only new entries need to be appended to the accepted file.
+  # testthat writes the Markdown reference first and stages changed values in
+  # a candidate that snapshot_accept() uses to replace the entire reference.
   writeSnaps <- utils::getFromNamespace("write_snaps", "testthat")
+  readSnaps <- utils::getFromNamespace("read_snaps", "testthat")
   keepSnaps <- function(snaps, path, delete = FALSE) {
-    if (file.exists(path) && !endsWith(path, ".new.md")) {
-      old <- utils::getFromNamespace("read_snaps", "testthat")(path)
+    candidate <- endsWith(path, ".new.md")
+    reference <- if (candidate) sub("[.]new[.]md$", ".md", path) else path
+    if (file.exists(reference)) {
+      old <- readSnaps(reference)
       kept <- old
       for (name in names(snaps)) {
-        if (length(snaps[[name]]) > length(old[[name]]))
-          kept[[name]] <- snaps[[name]]
+        indices <- seq_along(snaps[[name]])
+        # References gain only new chunks. Candidates also update visited ones.
+        if (!candidate)
+          indices <- indices[indices > length(old[[name]])]
+        if (length(indices))
+          kept[[name]][indices] <- snaps[[name]][indices]
       }
-      if (identical(kept, old)) return(invisible(NULL))
+      if (!candidate && identical(kept, old)) return(invisible(NULL))
       snaps <- kept
     }
     writeSnaps(snaps, path, delete)

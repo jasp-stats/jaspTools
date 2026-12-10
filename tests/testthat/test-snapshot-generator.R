@@ -36,14 +36,62 @@ test_that("generated expectations preserve complete output nodes and stable resu
 
   local_mocked_bindings(addPreambleLines = function(...) "options <- list()\nresults <- list()")
   manual <- makeExpectations(getTests(tree), "Example", list(), "debug.csv")
-  expect_length(parse(text = manual), 1)
-  statements <- as.list(parse(text = manual)[[1L]][[3L]])
-  expect_identical(statements[[2L]], quote(options <- list()))
+  expect_identical(parse(text = manual)[[1L]], quote(options <- list()))
   expect_false(grepl("preserveSnapshotReferences", block, fixed = TRUE))
   expect_match(manual, "expect_snapshot_html", fixed = TRUE)
   manualPlots <- vapply(Filter(function(test) test$type == "plot", getTests(tree)), "[[", "", "name")
   expect_false(anyDuplicated(manualPlots) > 0L)
   expect_identical(manualPlots[1L], "same-title")
+})
+
+test_that("a skipped plot in a manual replay leaves later plots reviewable", {
+  testDir <- file.path(withr::local_tempdir(), "tests", "testthat")
+  reference <- file.path(testDir, "_snaps", "manual", "bars.svg")
+  dir.create(dirname(reference), recursive = TRUE)
+  vdiffr::write_svg(function() graphics::barplot(4:6), reference, "bars")
+  referenceHash <- tools::md5sum(reference)
+  plotNode <- function(title, key) list(title = title, data = key, width = 300L, height = 200L)
+  result <- list(status = "complete", results = list(first = plotNode("Matrix", "one"),
+                                                     second = plotNode("Bars", "two")),
+                 state = list(figures = list(one = list(obj = grid::rectGrob()),
+                                             two = list(obj = function() graphics::barplot(1:3)))))
+  result$results$note <- list(rawtext = "Note", text = "<p>Note</p>")
+  html <- file.path(dirname(reference), "note.html")
+  writeLines(snapshotHtml(result$results$note), html)
+  code <- capture.output(makeUnitTestsFromResults(result, "Example", "test.csv", list(value = 1L)))
+  writeLines(code, file.path(testDir, "test-manual.R"))
+  runs <- 0L
+  runAnalysis <- function(...) {
+    runs <<- runs + 1L
+    result
+  }
+  replay <- function(onlyPlots = FALSE) {
+    if (onlyPlots) localPlotTests()
+    as.data.frame(runModuleTestDir(testDir, env = environment(), reporter = "silent", stop_on_failure = FALSE))
+  }
+  withr::local_envvar(c(NOT_CRAN = "true"))
+  withr::local_options(list(jaspTools.plotSnapshot.gc = FALSE))
+  for (onlyPlots in c(FALSE, TRUE)) {
+    previousRuns <- runs
+    writeLines("Pending HTML", snapshotCandidatePath(html))
+    check <- replay(onlyPlots)
+    expect_equal(sum(check$skipped), 1L)
+    expect_equal(sum(check$failed), 1L)
+    expect_false(any(check$error))
+    expect_identical(runs, previousRuns + 1L)
+    expect_identical(file.exists(snapshotCandidatePath(html)), onlyPlots)
+    expect_true(file.exists(snapshotCandidatePath(reference)))
+    expect_identical(tools::md5sum(reference), referenceHash)
+    unlink(snapshotCandidatePath(reference))
+  }
+  result$status <- "validationError"
+  result$results$errorMessage <- "Invalid input"
+  for (onlyPlots in c(FALSE, TRUE)) {
+    check <- replay(onlyPlots)
+    expect_equal(sum(check$failed), 1L)
+    expect_false(any(check$error | check$skipped))
+    expect_false(file.exists(snapshotCandidatePath(reference)))
+  }
 })
 
 test_that("result metadata distinguishes HTML, report and JSON in nested collections", {
@@ -233,6 +281,27 @@ test_that("a first failed replay leaves no table, HTML or plot artifacts", {
   expect_equal(replay$passed, c(0L, 0L))
   expect_false(any(replay$error | replay$skipped))
   expect_length(list.files(file.path(testDir, "_snaps"), recursive = TRUE), 0L)
+})
+
+test_that("generation preserves test files saved during analysis replay", {
+  module <- withr::local_tempdir()
+  testDir <- file.path(module, "tests", "testthat")
+  dir.create(testDir, recursive = TRUE)
+  saved <- file.path(testDir, "test-other-sample.R")
+  local_mocked_bindings(readAnalysisResultsFromJaspFile = function(...) list(list(name = "Example")),
+                        .package = "jaspSyntax")
+  local_mocked_bindings(hasModuleDirs = function() FALSE, jaspFileAnalysisSyntax = function(...) NULL,
+    jaspFileMismatches = function(...) character(), runAnalysisFromJaspFile = function(...) {
+      writeLines("# edited during replay", saved)
+      list(status = "complete", results = list(note = list(text = "<p>A</p>", rawtext = "A")))
+    })
+  for (overwrite in c(FALSE, TRUE)) {
+    if (overwrite) writeLines("# previous test", saved)
+    expect_error(makeTestsFromSingleJASPFile(file.path(module, "sample.jasp"), module, "other",
+                                             overwrite = overwrite), "Test file changed during generation")
+    expect_identical(readLines(saved), "# edited during replay")
+    expect_false(dir.exists(file.path(testDir, "_snaps")))
+  }
 })
 
 test_that("failed publication restores the generated test, example, references and candidates", {

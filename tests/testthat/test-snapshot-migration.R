@@ -107,3 +107,58 @@ test_that("each migration pass reads the module's original fixtures", {
   for (ref in refs)
     expect_identical(jsonlite::fromJSON(ref, simplifyVector = FALSE)$data[[1]]$estimate, 1.25)
 })
+
+test_that("a migrated generated test regenerates with its reviewed table name", {
+  module <- withr::local_tempdir()
+  dir <- file.path(module, "tests", "testthat")
+  fixture <- file.path(dir, "jaspfiles", "other", "sample.jasp")
+  writeSnapshotText("fixture\n", fixture)
+  file <- file.path(dir, "test-other-sample.R")
+  writeLines(c(
+    "# This test file was auto-generated from a JASP example file.",
+    'test_that("Example results match", {',
+    '  results <- jaspTools::runAnalysisFromJaspFile(testthat::test_path("jaspfiles", "other", "sample.jasp"), 1)',
+    '  table <- results[["results"]][["estimates"]][["data"]]',
+    '  jaspTools::expect_equal_tables(table, list(1.25))',
+    '})'), file)
+  node <- list(title = "Model estimates", schema = list(fields = list(list(name = "b", type = "number"))),
+               data = list(list(b = 1.25)))
+  result <- list(status = "complete", results = list(estimates = node))
+  local_mocked_bindings(readAnalysisResultsFromJaspFile = function(...) list(list(name = "Example")), .package = "jaspSyntax")
+  local_mocked_bindings(hasModuleDirs = function() FALSE, jaspFileAnalysisSyntax = function(...) NULL,
+                        runAnalysisFromJaspFile = function(...) result, jaspFileMismatches = function(...) character())
+  generate <- function() makeTestsFromSingleJASPFile(fixture, module, "other", overwrite = TRUE)
+  legacy <- readLines(file)
+  migrated <- migrateSnapshotTests(module, apply = TRUE)
+  expect_identical(migrated$status, "migrated", info = migrated$reason)
+  source <- readLines(file)
+  expect_true(any(grepl('expect_snapshot_table(table, "estimates")', source, fixed = TRUE)))
+  refs <- file.path(dir, "_snaps", "other-sample")
+  ref <- file.path(refs, "estimates.table.json")
+  before <- snapshotFileHash(ref)
+
+  # A conditional rebind makes the source of the alias uncertain.
+  assignment <- grep('table <-', source, fixed = TRUE)
+  writeLines(append(source, '  if (change) table <- other', after = assignment), file)
+  expect_error(generate(), "would remove snapshot expectations: table estimates", fixed = TRUE)
+  writeLines(sub('table, "estimates")', 'table, "estimates", rtol = 0)', source, fixed = TRUE), file)
+  expect_error(generate(), "would overwrite custom table snapshot settings", fixed = TRUE)
+  writeLines(source, file)
+  names(result$results) <- "renamed"
+  expect_error(generate(), "would remove snapshot expectations: table estimates", fixed = TRUE)
+
+  names(result$results) <- "estimates"
+  # Migration retains the rows binding in files generated with an R syntax call.
+  legacy[grepl("runAnalysisFromJaspFile", legacy, fixed = TRUE)] <-
+    '  results <- jaspTools::runAnalysisSyntax(jaspFile = jaspFile, jaspExample::Example(data = NULL))'
+  writeLines(legacy, file)
+  syntaxSource <- snapshotMigrationSource(file)$text
+  expect_true('  table <- snapshotTableNode[["data"]]' %in% syntaxSource)
+  for (migratedSource in list(source, syntaxSource)) {
+    writeLines(migratedSource, file)
+    generate()
+    expect_identical(generatedSnapshotCalls(parse(file))$name, "estimates")
+    expect_identical(list.files(refs), basename(ref))
+    expect_identical(snapshotFileHash(ref), before)
+  }
+})

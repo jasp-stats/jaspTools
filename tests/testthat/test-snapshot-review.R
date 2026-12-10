@@ -88,23 +88,47 @@ test_that("runners retain accepted snapshots without per-test setup", {
   expect_false(file.exists(snapshotCandidatePath(refs[1L])))
   expect_identical(tools::md5sum(names(hashes)), hashes)
   expect_identical(utils::getFromNamespace("snapshot_cleanup", "testthat"), originalCleanup)
+})
 
-  # Native inline snapshots can still add a case and stage changes to it.
-  writeInline <- function(value) writeLines(c('testthat::local_edition(3)',
-    'testthat::test_that("New case", {',
-    paste0('  testthat::expect_snapshot_output(cat("', value, '"))'), '})'), script)
+test_that("native Markdown acceptance preserves unvisited cases and trailing snapshots", {
+  testDir <- withr::local_tempdir()
+  withr::local_envvar(c(CI = "false", NOT_CRAN = "true"))
+  markdown <- file.path(testDir, "_snaps", "model.md")
+  candidate <- snapshotCandidatePath(markdown)
+  dir.create(dirname(markdown))
   readSnaps <- utils::getFromNamespace("read_snaps", "testthat")
-  old <- readSnaps(markdown)
-  writeInline("first")
-  testthat::test_dir(testDir, reporter = "silent")
-  accepted <- readSnaps(markdown)
-  expect_identical(accepted[names(old)], old)
-  expect_true("New case" %in% names(accepted))
-  writeInline("second")
-  result <- as.data.frame(testthat::test_dir(testDir, reporter = "silent", stop_on_failure = FALSE))
-  expect_equal(sum(result$failed), 1L)
-  expect_true(file.exists(snapshotCandidatePath(markdown)))
+  accepted <- list(Skipped = "optional", Retired = "retired", Active = c("first", "trailing"),
+                   Growing = "reviewed")
+  utils::getFromNamespace("write_snaps", "testthat")(accepted, markdown)
+
+  run <- function(value) {
+    writeLines(c('testthat::local_edition(3)',
+      'testthat::test_that("Skipped", testthat::skip("unavailable"))',
+      sprintf('testthat::test_that("Active", testthat::expect_snapshot_output(cat("%s")))', value),
+      'testthat::test_that("Growing", {',
+      '  testthat::expect_snapshot_output(cat("reviewed"))',
+      '  testthat::expect_snapshot_output(cat("additional"))', '})',
+      'testthat::test_that("New case", testthat::expect_snapshot_output(cat("new")))'),
+      file.path(testDir, "test-model.R"))
+    as.data.frame(runModuleTestDir(testDir, reporter = "silent", stop_on_failure = FALSE))
+  }
+
+  # testthat adds new snapshots to the reference and stages changes to existing ones.
+  accepted$Growing <- c("reviewed", "additional")
+  accepted[["New case"]] <- "new"
+  expect_equal(sum(run("second")$failed), 1L)
   expect_identical(readSnaps(markdown), accepted)
+  proposed <- accepted
+  proposed$Active[1L] <- "second"
+  expect_identical(readSnaps(candidate), proposed)
+  expect_equal(sum(run("first")$failed), 0L)
+  expect_false(file.exists(candidate))
+
+  expect_equal(sum(run("third")$failed), 1L)
+  proposed$Active[1L] <- "third"
+  suppressMessages(testthat::snapshot_accept("model", path = testDir))
+  expect_false(file.exists(candidate))
+  expect_identical(readSnaps(markdown), proposed)
 })
 
 test_that("agent tests link the scoped report and preserve HTML input as JSON data", {

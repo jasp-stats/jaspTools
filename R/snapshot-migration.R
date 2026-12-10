@@ -143,8 +143,8 @@ copyMigrationTests <- function(module, scratch) {
     for (path in paths[directories])
       copyTree(path, file.path(to, basename(path)))
   }
-  # Example-generated tests use test_path("..", "..", "examples", ...) and
-  # module tests can read their QML or datasets from inst/.
+  # Older tests can read examples/; current library tests read inst/examples/.
+  # Module tests can also read QML and datasets from inst/.
   roots <- file.path(module, c("tests", "examples", "inst", "DESCRIPTION", "NAMESPACE"))
   roots <- roots[file.exists(roots)]
   if (any(snapshotLinkedPaths(roots)))

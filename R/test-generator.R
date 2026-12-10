@@ -336,7 +336,8 @@ makeTestsFromSingleJASPFile <- function(jaspFile, module.dir, sourceFolder,
   copiedTo <- if (copyToJaspfiles) file.path(testDir, "jaspfiles", sourceFolder, basename(jaspFile))
 
   # Check if file already exists
-  if (file.exists(testFilePath) && !overwrite) {
+  originalTestHash <- snapshotFileHash(testFilePath)
+  if (!is.null(originalTestHash) && !overwrite) {
     result <- testFilePath
     attr(result, "skipped") <- TRUE
     if (copyToJaspfiles)
@@ -344,7 +345,7 @@ makeTestsFromSingleJASPFile <- function(jaspFile, module.dir, sourceFolder,
     attr(result, "copiedTo") <- copiedTo
     return(result)
   }
-  previous <- if (file.exists(testFilePath))
+  previous <- if (!is.null(originalTestHash))
     generatedSnapshotCalls(parse(testFilePath, keep.source = FALSE), regenerating = testFileName)
 
   # Run each analysis and generate test expectations
@@ -427,7 +428,7 @@ makeTestsFromSingleJASPFile <- function(jaspFile, module.dir, sourceFolder,
            "if you intend to retire them, then run generation again.", call. = FALSE)
   }
 
-  publishGeneratedTest(testFilePath, jaspFile, copiedTo, testContent, snapshots)
+  publishGeneratedTest(testFilePath, jaspFile, copiedTo, testContent, snapshots, originalTestHash)
   attr(testFilePath, "copiedTo") <- copiedTo
 
   return(testFilePath)
@@ -435,7 +436,8 @@ makeTestsFromSingleJASPFile <- function(jaspFile, module.dir, sourceFolder,
 
 # Stage a whole generated test against copies of its reviewed files, then publish
 # the fixture, test, references and candidate replacements or deletions together.
-publishGeneratedTest <- function(testFile, jaspFile, copiedTo, content = NULL, snapshots = list()) {
+publishGeneratedTest <- function(testFile, jaspFile, copiedTo, content = NULL, snapshots = list(),
+                                 originalTestHash = snapshotFileHash(testFile)) {
   root <- normalizePath(dirname(testFile), winslash = "/", mustWork = TRUE)
   testFile <- file.path(root, basename(testFile))
   copyExample <- !is.null(copiedTo) &&
@@ -450,6 +452,11 @@ publishGeneratedTest <- function(testFile, jaspFile, copiedTo, content = NULL, s
   destinations <- c(snapshotFiles, if (copyExample) copiedTo, if (!is.null(content)) testFile)
   if (!length(destinations)) return(invisible(NULL))
   before <- snapshotDecisionHashes(root, destinations)
+  if (!is.null(content)) {
+    expected <- if (is.null(originalTestHash)) NA_character_ else originalTestHash
+    if (!identical(before[[testFile]], expected))
+      stop("Test file changed during generation: ", testFile, call. = FALSE)
+  }
 
   stage <- file.path(root, basename(tempfile(".jaspTools-generate-", tmpdir = root)))
   if (!dir.create(stage))
@@ -491,7 +498,20 @@ generatedSnapshotCalls <- function(code, regenerating = NULL) {
     stop("Regenerating ", regenerating, " would overwrite custom table snapshot settings. ",
          "Run the existing test file to stage changes with its settings.", call. = FALSE)
   }
-  visit <- function(expr, description = "") {
+  nodeSource <- function(node, block, position) {
+    if (!is.symbol(node) || is.null(block) || position <= 2L) return(node)
+    assignment <- block[[position - 1L]]
+    # Migration can retain the original table rows alongside the complete node.
+    if (position > 3L && !identical(node, quote(table)) &&
+        identical(assignment, substitute(table <- alias[["data"]], list(alias = node))))
+      assignment <- block[[position - 2L]]
+    if (is.call(assignment) && length(assignment) == 3L &&
+        (identical(assignment[[1L]], quote(`<-`)) || identical(assignment[[1L]], quote(`=`))) &&
+        identical(assignment[[2L]], node) && is.call(assignment[[3L]]))
+      return(assignment[[3L]])
+    node
+  }
+  visit <- function(expr, description = "", block = NULL, position = 0L) {
     if (is.call(expr)) {
       fun <- expr[[1L]]
       if (identical(fun, quote(testthat::test_that))) fun <- quote(test_that)
@@ -511,14 +531,18 @@ generatedSnapshotCalls <- function(code, regenerating = NULL) {
               any(c("rtol", "atol", "columns", "refresh") %in% names(args)))
             customSettings()
           id <- args[["name"]]
-          if (is.character(id) && length(id) == 1L)
-            calls[nrow(calls) + 1L, ] <<- list(types[[name]], id, description, deparse1(args[["node"]]))
+          if (is.character(id) && length(id) == 1L) {
+            node <- nodeSource(args[["node"]], block, position)
+            calls[nrow(calls) + 1L, ] <<- list(types[[name]], id, description, deparse1(node))
+          }
         }
       }
     }
-    if (is.call(expr) || is.expression(expr))
+    if (is.call(expr) || is.expression(expr)) {
+      block <- if (is.call(expr) && identical(expr[[1L]], quote(`{`))) expr
       for (i in seq_along(expr))
-        visit(expr[[i]], description)
+        visit(expr[[i]], description, block, i)
+    }
   }
   visit(code)
   if (!is.null(regenerating)) {
@@ -801,8 +825,10 @@ snapshotExpectationLines <- function(test) {
   paste0("  jaspTools::expect_snapshot_", test$type, "(", node, ", ", name, ")")
 }
 
-resultExpectationLines <- function(tests = list()) {
-  lines <- c('  analysisFailed <- results[["status"]] %in% c("error", "fatalError", "validationError")',
+analysisFailedAssignment <- 'analysisFailed <- results[["status"]] %in% c("error", "fatalError", "validationError")'
+
+resultExpectationLines <- function(tests = list(), sharedReplay = FALSE) {
+  lines <- c(if (!sharedReplay) paste0("  ", analysisFailedAssignment),
              '  expect_false(analysisFailed, info = results[["results"]][["errorMessage"]])')
   if (!length(tests))
     return(lines)
@@ -817,8 +843,23 @@ resultExpectationLines <- function(tests = list()) {
 makeExpectations <- function(tests, name, options, dataset, datasets = NULL) {
   desc <- encodeString(paste(name, "results match"), quote = '"')
   preamble <- addPreambleLines(name, options, dataset, datasets)
-  lines <- c(paste0("test_that(", desc, ", {"),
-             paste0("  ", gsub("\n", "\n  ", preamble)), "", resultExpectationLines(tests), "})")
+  opening <- paste0("test_that(", desc, ", {")
+  plots <- which(vapply(tests, function(test) test$type == "plot", logical(1)))
+  laterPlots <- plots[-1L]
+  if (!length(laterPlots)) {
+    lines <- c(opening, paste0("  ", gsub("\n", "\n  ", preamble)), "", resultExpectationLines(tests), "})")
+    return(paste(lines, collapse = "\n"))
+  }
+
+  # Keep the status check in the first plot block so plot-only runs also report failed analyses.
+  lines <- c(preamble, analysisFailedAssignment, "", opening,
+             resultExpectationLines(tests[-laterPlots], sharedReplay = TRUE), "})", "", "if (isFALSE(analysisFailed)) {")
+  for (i in laterPlots) {
+    plot <- tests[[i]]
+    desc <- encodeString(paste(name, "plot", plot$name, "matches"), quote = '"')
+    lines <- c(lines, paste0("  test_that(", desc, ", {"), paste0("  ", snapshotExpectationLines(plot)), "  })")
+  }
+  lines <- c(lines, "}")
   paste(lines, collapse = "\n")
 }
 
