@@ -34,9 +34,8 @@ test_that("generated expectations preserve complete output nodes and stable resu
   expect_false(grepl("expect_equal_tables", block, fixed = TRUE))
   expect_false(grepl("<p>warning", block, fixed = TRUE))
 
-  local_mocked_bindings(addPreambleLines = function(...) "options <- list()\nresults <- list()")
   manual <- makeExpectations(getTests(tree), "Example", list(), "debug.csv")
-  expect_identical(parse(text = manual)[[1L]], quote(options <- list()))
+  expect_length(parse(text = manual), 1L)
   expect_false(grepl("preserveSnapshotReferences", block, fixed = TRUE))
   expect_match(manual, "expect_snapshot_html", fixed = TRUE)
   manualPlots <- vapply(Filter(function(test) test$type == "plot", getTests(tree)), "[[", "", "name")
@@ -59,7 +58,9 @@ test_that("a skipped plot in a manual replay leaves later plots reviewable", {
   html <- file.path(dirname(reference), "note.html")
   writeLines(snapshotHtml(result$results$note), html)
   code <- capture.output(makeUnitTestsFromResults(result, "Example", "test.csv", list(value = 1L)))
-  writeLines(code, file.path(testDir, "test-manual.R"))
+  writeLines(c('dataset <- "another fixture"', code,
+               'test_that("independent test", expect_identical(dataset, "another fixture"))'),
+             file.path(testDir, "test-manual.R"))
   runs <- 0L
   runAnalysis <- function(...) {
     runs <<- runs + 1L
@@ -79,6 +80,7 @@ test_that("a skipped plot in a manual replay leaves later plots reviewable", {
     expect_equal(sum(check$failed), 1L)
     expect_false(any(check$error))
     expect_identical(runs, previousRuns + 1L)
+    if (!onlyPlots) expect_equal(check$passed[check$test == "independent test"], 1L)
     expect_identical(file.exists(snapshotCandidatePath(html)), onlyPlots)
     expect_true(file.exists(snapshotCandidatePath(reference)))
     expect_identical(tools::md5sum(reference), referenceHash)
@@ -91,6 +93,13 @@ test_that("a skipped plot in a manual replay leaves later plots reviewable", {
     expect_equal(sum(check$failed), 1L)
     expect_false(any(check$error | check$skipped))
     expect_false(file.exists(snapshotCandidatePath(reference)))
+  }
+  runAnalysis <- function(...) stop("missing dataset")
+  for (onlyPlots in c(FALSE, TRUE)) {
+    check <- replay(onlyPlots)
+    expect_identical(check$test[check$error], "Example results match")
+    expect_identical(check$test, c("Example results match", if (!onlyPlots) "independent test"))
+    if (!onlyPlots) expect_equal(check$passed[check$test == "independent test"], 1L)
   }
 })
 

@@ -825,10 +825,8 @@ snapshotExpectationLines <- function(test) {
   paste0("  jaspTools::expect_snapshot_", test$type, "(", node, ", ", name, ")")
 }
 
-analysisFailedAssignment <- 'analysisFailed <- results[["status"]] %in% c("error", "fatalError", "validationError")'
-
-resultExpectationLines <- function(tests = list(), sharedReplay = FALSE) {
-  lines <- c(if (!sharedReplay) paste0("  ", analysisFailedAssignment),
+resultExpectationLines <- function(tests = list(), shareResults = FALSE) {
+  lines <- c('  analysisFailed <- results[["status"]] %in% c("error", "fatalError", "validationError")',
              '  expect_false(analysisFailed, info = results[["results"]][["errorMessage"]])')
   if (!length(tests))
     return(lines)
@@ -837,30 +835,31 @@ resultExpectationLines <- function(tests = list(), sharedReplay = FALSE) {
   plots <- vapply(tests, function(test) test$type == "plot", logical(1))
   ordered <- c(tests[!plots], tests[plots])
   output <- unlist(lapply(ordered, snapshotExpectationLines), use.names = FALSE)
-  c(lines, "", "  if (isFALSE(analysisFailed)) {", paste0("  ", output), "  }")
+  c(lines, "", "  if (isFALSE(analysisFailed)) {",
+    if (shareResults) "    shared$results <- results", paste0("  ", output), "  }")
 }
 
 makeExpectations <- function(tests, name, options, dataset, datasets = NULL) {
   desc <- encodeString(paste(name, "results match"), quote = '"')
-  preamble <- addPreambleLines(name, options, dataset, datasets)
+  preamble <- strsplit(addPreambleLines(name, options, dataset, datasets), "\n", fixed = TRUE)[[1L]]
   opening <- paste0("test_that(", desc, ", {")
   plots <- which(vapply(tests, function(test) test$type == "plot", logical(1)))
   laterPlots <- plots[-1L]
-  if (!length(laterPlots)) {
-    lines <- c(opening, paste0("  ", gsub("\n", "\n  ", preamble)), "", resultExpectationLines(tests), "})")
-    return(paste(lines, collapse = "\n"))
-  }
-
   # Keep the status check in the first plot block so plot-only runs also report failed analyses.
-  lines <- c(preamble, analysisFailedAssignment, "", opening,
-             resultExpectationLines(tests[-laterPlots], sharedReplay = TRUE), "})", "", "if (isFALSE(analysisFailed)) {")
+  shareResults <- length(laterPlots) > 0L
+  firstTests <- if (shareResults) tests[-laterPlots] else tests
+  lines <- c(opening, paste0("  ", preamble), "", resultExpectationLines(firstTests, shareResults), "})")
+  if (!shareResults) return(paste(lines, collapse = "\n"))
+
+  lines <- c("shared <- new.env(parent = emptyenv())", "", lines, "",
+             "results <- shared$results", "if (!is.null(results)) {")
   for (i in laterPlots) {
     plot <- tests[[i]]
     desc <- encodeString(paste(name, "plot", plot$name, "matches"), quote = '"')
     lines <- c(lines, paste0("  test_that(", desc, ", {"), paste0("  ", snapshotExpectationLines(plot)), "  })")
   }
   lines <- c(lines, "}")
-  paste(lines, collapse = "\n")
+  paste(c("local({", ifelse(nzchar(lines), paste0("  ", lines), ""), "})"), collapse = "\n")
 }
 
 addPreambleLines <- function(name, options, dataset, datasets = NULL) {
