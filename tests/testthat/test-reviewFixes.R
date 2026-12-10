@@ -55,14 +55,13 @@ test_that("a generated test runs the R syntax of the analysis, or the analysis o
   expect_identical(lines[[4]], "  results <- jaspTools::runAnalysisFromJaspFile(jaspFile, 2)")
 })
 
-test_that("generated library tests look for examples in the checkout and the installed module", {
+test_that("generated library tests look for examples in inst/examples of the checkout, then in the installed module", {
   modulePath <- withr::local_tempdir()
   testDir <- file.path(modulePath, "tests", "testthat")
   dir.create(testDir, recursive = TRUE)
   withr::local_dir(testDir)
 
   filename <- "Weight Gain.jasp"
-  locations <- file.path(modulePath, c("tests/testthat/jaspfiles/library", "examples", "inst/examples"))
   installedExample <- file.path(modulePath, "installed", "examples", filename)
   generated <- new.env(parent = baseenv())
   generated$context <- identity
@@ -76,12 +75,17 @@ test_that("generated library tests look for examples in the checkout and the ins
   eval(parse(text = text), generated)
   expect_identical(generated$libraryExamplePath(filename), installedExample)
 
-  for (location in rev(locations)) {
-    dir.create(location, recursive = TRUE)
-    path <- file.path(location, filename)
-    file.create(path)
-    expect_identical(normalizePath(generated$libraryExamplePath(filename)), normalizePath(path))
+  # Only inst/examples/ of the checkout counts: the old locations are not looked at
+  for (oldLocation in c("tests/testthat/jaspfiles/library", "examples")) {
+    dir.create(file.path(modulePath, oldLocation), recursive = TRUE)
+    file.create(file.path(modulePath, oldLocation, filename))
   }
+  expect_identical(generated$libraryExamplePath(filename), installedExample)
+
+  checkoutExample <- file.path(modulePath, "inst", "examples", filename)
+  dir.create(dirname(checkoutExample), recursive = TRUE)
+  file.create(checkoutExample)
+  expect_identical(normalizePath(generated$libraryExamplePath(filename)), normalizePath(checkoutExample))
 })
 
 test_that("runAnalysisSyntax refuses what is not a call of an R wrapper", {
