@@ -41,17 +41,18 @@ Invisibly returns a character vector of created/processed test file paths.
 \code{makeTestsFromExamples} transforms JASP example files into unit test files.
 }
 \details{
-This function processes JASP example files stored under
-\code{tests/testthat/jaspfiles/{library,verified,other}/} and generates corresponding
+This function processes the JASP example files of a module and generates corresponding
 test files in the module's \code{tests/testthat} directory. Each JASP file becomes a
 single test file named \code{test-{source}-{basename}.R}, where \code{{source}} is the
 source folder name (\code{library}, \code{verified}, or \code{other}) and \code{{basename}}
 is the original JASP filename without the .jasp extension.
 
-The \code{"library"} source also includes files in \code{examples/} and
-\code{inst/examples/}. For duplicate filenames, \code{tests/testthat/jaspfiles/library/}
-takes precedence, followed by \code{examples/} and \code{inst/examples/}.
-Generated library tests can also use the example files in an installed module.
+The \code{"library"} source is the module's Data Library examples in \code{inst/examples/};
+the \code{"verified"} and \code{"other"} sources are the files in
+\code{tests/testthat/jaspfiles/verified/} and \code{tests/testthat/jaspfiles/other/}.
+A generated library test looks the file up in \code{inst/examples/} of the module
+checkout, and otherwise in \code{examples/} of the installed module (as when
+\code{covr} runs the tests).
 
 If a JASP file contains multiple analyses, they are included as separate \code{test_that()}
 blocks within the same test file.
@@ -80,7 +81,7 @@ makeTestsFromExamples()
 # Specify the module directory explicitly
 makeTestsFromExamples(module.dir = "path/to/your/module")
 
-# Only generate tests from the 'library' source folder
+# Only generate tests from the Data Library examples in inst/examples/
 makeTestsFromExamples(source = "library")
 
 # Import JASP files from another directory (copies to jaspfiles/other/)
