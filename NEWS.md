@@ -1,3 +1,30 @@
+# Development version
+
+* `migrateSnapshotTests()` previews existing inline table tests across modules
+  and converts supported comparisons after checking the original expectation
+  and rerunning the rewritten file against its full-precision references.
+* Generated table and HTML tests use external JSON and HTML snapshots.
+  `expect_snapshot_table()` checks the complete JASP table, including typed
+  cells, column order and footnotes. Existing inline tests remain supported.
+  Continuous results use configurable per-cell numerical tolerances.
+  Passing reruns retain the accepted values, including in unchanged cells
+  of a table with other changes under review.
+* `reviewSnapshots()` shows table, HTML and figure changes together.
+  Tables open with JASP's default number formatting. Click once for
+  full-precision differences, then cycle through the candidate and baseline.
+  `agentTestAnalysis()` and `agentTestAll()` link the report from their results
+  and logs. `applySnapshotReview()` applies exported decisions and returns
+  comments for each reviewed snapshot.
+* On the first local run, `expect_equal_plots()` fails and stages a
+  `.new.svg` and, when available, a `.new.rds` plot structure for
+  `reviewSnapshots()`. `manageTestPlots()` now opens the offline figure
+  reviewer in place of `testthat::snapshot_review()`. Export decisions
+  from the page and apply them with `applySnapshotReview()` to accept figures.
+* jaspTools disables testthat snapshot pruning during module test runs.
+  Delete obsolete references explicitly. When a module has accepted `.md`
+  snapshots, `runModuleTestDir()` sets `TESTTHAT_PARALLEL=false` for that run
+  to preserve the Markdown references.
+
 # jaspTools 0.21.0
 
 ## Running analyses

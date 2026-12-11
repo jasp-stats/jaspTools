@@ -71,7 +71,7 @@ test_that("generated library tests look for examples in inst/examples of the che
     expect_true(mustWork)
     installedExample
   }
-  text <- generateExampleTestFileContent("Weight Gain", "Weight Gain", "library", list(), "jaspTTests")
+  text <- generateExampleTestFileContent("Weight Gain", "library", list(), "jaspTTests")
   eval(parse(text = text), generated)
   expect_identical(generated$libraryExamplePath(filename), installedExample)
 

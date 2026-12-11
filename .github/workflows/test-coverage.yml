@@ -25,6 +25,18 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
+      - name: Fetch Desktop scripts for the offline report test
+        uses: actions/checkout@v6
+        with:
+          repository: jasp-stats/jasp-desktop
+          ref: development
+          path: .github/test-desktop
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /Desktop/html/js/underscore-min.js
+            /Desktop/html/js/utils.js
+
       - uses: r-lib/actions/setup-r@v2
         with:
           use-public-rspm: true
@@ -40,6 +52,8 @@ jobs:
           needs: coverage
 
       - name: Test coverage
+        env:
+          JASPTOOLS_TEST_DESKTOP_HTML: ${{ github.workspace }}/.github/test-desktop/Desktop/html
         run: |
           covr::codecov(
             quiet = FALSE,
