@@ -210,3 +210,19 @@ test_that("the deprecated readQML loads a form through the bridge and gives noth
   importedOptions <- suppressWarnings(jaspTools:::readQML(importedFile))
   expect_identical(importedOptions, list())
 })
+
+test_that("the defaults come without the warning about the constraints of the form, other warnings still come", {
+  # Without data, `max: dataSetInfo.rowCount` is 0 and jaspSyntax warns that a default does not meet it
+  # (jasp-desktop#6459). analysisOptions only wants the defaults; runAnalysis checks the options with its data.
+  constraintWarning <- function() {
+    warning("The options do not meet the constraints of the form (the analysis checks them again when it runs, with its data): lag: The value must be >= 1 and <= 0", call. = FALSE)
+    "options"
+  }
+  expect_silent(expect_identical(jaspTools:::withoutConstraintWarnings(constraintWarning()), "options"))
+
+  otherWarning <- function() {
+    warning("extra: extra is new in 0.2", call. = FALSE)
+    "options"
+  }
+  expect_warning(jaspTools:::withoutConstraintWarnings(otherWarning()), "extra is new", fixed = TRUE)
+})
