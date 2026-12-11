@@ -10,7 +10,7 @@ generateExampleTestBlockBasic(
   totalAnalyses,
   jaspFileName,
   sourceFolder,
-  forceEncode = NULL
+  syntax = NULL
 )
 }
 \arguments{
@@ -25,7 +25,8 @@ generateExampleTestBlockBasic(
 \item{sourceFolder}{String indicating the source folder: \code{"library"},
 \code{"verified"}, or \code{"other"}.}
 
-\item{forceEncode}{Optional character vector of option names to force-encode via regex.}
+\item{syntax}{The R syntax the test runs, or NULL to run the analysis with
+\code{runAnalysisFromJaspFile()}.}
 }
 \value{
 Character string with the test_that block.

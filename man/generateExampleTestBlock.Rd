@@ -11,7 +11,7 @@ generateExampleTestBlock(
   jaspFileName,
   sourceFolder,
   results,
-  forceEncode = NULL
+  syntax = NULL
 )
 }
 \arguments{
@@ -28,7 +28,8 @@ generateExampleTestBlock(
 
 \item{results}{The analysis results.}
 
-\item{forceEncode}{Optional character vector of option names to force-encode via regex.}
+\item{syntax}{The R syntax the test runs, or NULL to run the analysis with
+\code{runAnalysisFromJaspFile()}.}
 }
 \value{
 Character string with the test_that block.

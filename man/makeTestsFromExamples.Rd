@@ -9,8 +9,7 @@ makeTestsFromExamples(
   module.dir,
   source,
   sanitize = FALSE,
-  overwrite = FALSE,
-  forceEncode = NULL
+  overwrite = FALSE
 )
 }
 \arguments{
@@ -23,8 +22,7 @@ ignored when \code{path} is provided.}
 \item{module.dir}{String path to the module directory. If missing, uses the current
 working directory.}
 
-\item{source}{Character vector specifying which source folders under
-\code{tests/testthat/jaspfiles/} to process. Allowed values are
+\item{source}{Character vector specifying which example sources to process. Allowed values are
 \code{"library"}, \code{"verified"}, and \code{"other"}. Defaults to all
 three when \code{overwrite = FALSE} and to \code{c("library", "other")}
 when \code{overwrite = TRUE}. If \code{"verified"} is included and
@@ -35,12 +33,6 @@ with hyphens. If FALSE (default), preserves original spacing and characters in f
 
 \item{overwrite}{Logical. If TRUE, overwrites existing test files. If FALSE (default),
 skips files that already exist.}
-
-\item{forceEncode}{Optional character vector of option names that should be forcibly
-encoded using regular expression replacement. This is useful for options like
-\code{model} that contain variable names embedded in strings (e.g., formula syntax
-"A~B") but do not have a parallel \code{.types} entry. These options will have all
-column names replaced with their encoded equivalents using word-boundary-aware regex.}
 }
 \value{
 Invisibly returns a character vector of created/processed test file paths.
@@ -49,20 +41,32 @@ Invisibly returns a character vector of created/processed test file paths.
 \code{makeTestsFromExamples} transforms JASP example files into unit test files.
 }
 \details{
-This function processes JASP example files stored under
-\code{tests/testthat/jaspfiles/{library,verified,other}/} and generates corresponding
+This function processes the JASP example files of a module and generates corresponding
 test files in the module's \code{tests/testthat} directory. Each JASP file becomes a
 single test file named \code{test-{source}-{basename}.R}, where \code{{source}} is the
 source folder name (\code{library}, \code{verified}, or \code{other}) and \code{{basename}}
 is the original JASP filename without the .jasp extension.
 
+The \code{"library"} source is the module's Data Library examples in \code{inst/examples/};
+the \code{"verified"} and \code{"other"} sources are the files in
+\code{tests/testthat/jaspfiles/verified/} and \code{tests/testthat/jaspfiles/other/}.
+A generated library test looks the file up in \code{inst/examples/} of the module
+checkout, and otherwise in \code{examples/} of the installed module (as when
+\code{covr} runs the tests).
+
 If a JASP file contains multiple analyses, they are included as separate \code{test_that()}
 blocks within the same test file.
+
+Each test runs the R syntax of its analysis: the call of the R wrapper of the analysis, as JASP
+shows it, with the options saved in the file upgraded to the version of the module. It runs
+with \code{\link{runAnalysisSyntax}} on the data of the file, and the test expects the tables
+and plots that run gives now. When these tables differ from the results JASP saved in the file
+(see \code{\link{expect_equal_jasp_file}}), a warning says what differs. An analysis without
+R wrapper is run with \code{\link{runAnalysisFromJaspFile}} instead.
 
 \strong{Prerequisites:}
 \itemize{
 \item \code{setupJaspTools()} must be run before using this function
-\item Packages 'DBI' and 'RSQLite' are required for extracting data from JASP files
 }
 }
 \examples{
@@ -77,7 +81,7 @@ makeTestsFromExamples()
 # Specify the module directory explicitly
 makeTestsFromExamples(module.dir = "path/to/your/module")
 
-# Only generate tests from the 'library' source folder
+# Only generate tests from the Data Library examples in inst/examples/
 makeTestsFromExamples(source = "library")
 
 # Import JASP files from another directory (copies to jaspfiles/other/)
@@ -85,9 +89,6 @@ makeTestsFromExamples(path = "path/to/jasp/files", module.dir = "path/to/module"
 
 # Overwrite existing test files (skips verified by default)
 makeTestsFromExamples(overwrite = TRUE)
-
-# Force encode 'model' option for analyses with embedded variable names
-makeTestsFromExamples(forceEncode = "model")
 }
 
 }

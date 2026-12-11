@@ -9,8 +9,7 @@
 #'   ignored when \code{path} is provided.
 #' @param module.dir String path to the module directory. If missing, uses the current
 #'   working directory.
-#' @param source Character vector specifying which source folders under
-#'   \code{tests/testthat/jaspfiles/} to process. Allowed values are
+#' @param source Character vector specifying which example sources to process. Allowed values are
 #'   \code{"library"}, \code{"verified"}, and \code{"other"}. Defaults to all
 #'   three when \code{overwrite = FALSE} and to \code{c("library", "other")}
 #'   when \code{overwrite = TRUE}. If \code{"verified"} is included and
@@ -19,26 +18,33 @@
 #'   with hyphens. If FALSE (default), preserves original spacing and characters in filenames.
 #' @param overwrite Logical. If TRUE, overwrites existing test files. If FALSE (default),
 #'   skips files that already exist.
-#' @param forceEncode Optional character vector of option names that should be forcibly
-#'   encoded using regular expression replacement. This is useful for options like
-#'   \code{model} that contain variable names embedded in strings (e.g., formula syntax
-#'   "A~B") but do not have a parallel \code{.types} entry. These options will have all
-#'   column names replaced with their encoded equivalents using word-boundary-aware regex.
 #'
 #' @details
-#' This function processes JASP example files stored under
-#' \code{tests/testthat/jaspfiles/{library,verified,other}/} and generates corresponding
+#' This function processes the JASP example files of a module and generates corresponding
 #' test files in the module's \code{tests/testthat} directory. Each JASP file becomes a
 #' single test file named \code{test-{source}-{basename}.R}, where \code{{source}} is the
 #' source folder name (\code{library}, \code{verified}, or \code{other}) and \code{{basename}}
 #' is the original JASP filename without the .jasp extension.
 #'
+#' The \code{"library"} source is the module's Data Library examples in \code{inst/examples/};
+#' the \code{"verified"} and \code{"other"} sources are the files in
+#' \code{tests/testthat/jaspfiles/verified/} and \code{tests/testthat/jaspfiles/other/}.
+#' A generated library test looks the file up in \code{inst/examples/} of the module
+#' checkout, and otherwise in \code{examples/} of the installed module (as when
+#' \code{covr} runs the tests).
+#'
 #' If a JASP file contains multiple analyses, they are included as separate \code{test_that()}
 #' blocks within the same test file.
 #'
+#' Each test runs the R syntax of its analysis: the call of the R wrapper of the analysis, as JASP
+#' shows it, with the options saved in the file upgraded to the version of the module. It runs
+#' with \code{\link{runAnalysisSyntax}} on the data of the file, and the test expects the tables
+#' and plots that run gives now. When these tables differ from the results JASP saved in the file
+#' (see \code{\link{expect_equal_jasp_file}}), a warning says what differs. An analysis without
+#' R wrapper is run with \code{\link{runAnalysisFromJaspFile}} instead.
+#'
 #' **Prerequisites:**
 #' - \code{setupJaspTools()} must be run before using this function
-#' - Packages 'DBI' and 'RSQLite' are required for extracting data from JASP files
 #'
 #' @return Invisibly returns a character vector of created/processed test file paths.
 #'
@@ -54,7 +60,7 @@
 #' # Specify the module directory explicitly
 #' makeTestsFromExamples(module.dir = "path/to/your/module")
 #'
-#' # Only generate tests from the 'library' source folder
+#' # Only generate tests from the Data Library examples in inst/examples/
 #' makeTestsFromExamples(source = "library")
 #'
 #' # Import JASP files from another directory (copies to jaspfiles/other/)
@@ -62,14 +68,12 @@
 #'
 #' # Overwrite existing test files (skips verified by default)
 #' makeTestsFromExamples(overwrite = TRUE)
-#'
-#' # Force encode 'model' option for analyses with embedded variable names
-#' makeTestsFromExamples(forceEncode = "model")
+
 #' }
 #'
 #' @export makeTestsFromExamples
 makeTestsFromExamples <- function(path, module.dir, source, sanitize = FALSE,
-                                  overwrite = FALSE, forceEncode = NULL) {
+                                  overwrite = FALSE) {
   validSources <- c("library", "verified", "other")
 
   # Determine module directory
@@ -90,8 +94,7 @@ makeTestsFromExamples <- function(path, module.dir, source, sanitize = FALSE,
   }
 
   if (file.exists(qmlPath)) {
-    qmlContent <- parseDescriptionQmlFromPath(qmlPath)
-    pkgAnalyses <- setdiff(names(qmlContent), "Description")
+    pkgAnalyses <- names(jaspSyntax::parseModuleDescription(module.dir)$analyses)
   } else {
     cli::cli_abort(c(
       "{.file Description.qml} not found at path: {.path {qmlPath}}.",
@@ -124,15 +127,14 @@ makeTestsFromExamples <- function(path, module.dir, source, sanitize = FALSE,
       sanitize        = sanitize,
       overwrite       = overwrite,
       copyToJaspfiles = TRUE,
-      pkgAnalyses     = pkgAnalyses,
-      forceEncode     = forceEncode
+      pkgAnalyses     = pkgAnalyses
     )
 
     .printTestGenerationSummary(result$created, result$skipped, result$copied, "other")
     return(invisible(result$created))
   }
 
-  # No path provided: process source folders
+  # No path provided: process the module's example sources
   if (missing(source)) {
     if (overwrite) {
       source <- c("library", "other")
@@ -163,7 +165,7 @@ makeTestsFromExamples <- function(path, module.dir, source, sanitize = FALSE,
   skippedFiles <- character(0)
 
   for (src in source) {
-    srcDir <- file.path(module.dir, "tests", "testthat", "jaspfiles", src)
+    srcDir <- file.path(module.dir, exampleSourceDir(src))
 
     if (!dir.exists(srcDir)) {
       cli::cli_alert_info("Source folder does not exist, skipping: {.path {srcDir}}")
@@ -184,8 +186,7 @@ makeTestsFromExamples <- function(path, module.dir, source, sanitize = FALSE,
       sanitize        = sanitize,
       overwrite       = overwrite,
       copyToJaspfiles = FALSE,
-      pkgAnalyses     = pkgAnalyses,
-      forceEncode     = forceEncode
+      pkgAnalyses     = pkgAnalyses
     )
     createdFiles <- c(createdFiles, result$created)
     skippedFiles <- c(skippedFiles, result$skipped)
@@ -193,6 +194,15 @@ makeTestsFromExamples <- function(path, module.dir, source, sanitize = FALSE,
 
   .printTestGenerationSummary(createdFiles, skippedFiles, character(0), source)
   invisible(createdFiles)
+}
+
+# The folder of the module with the JASP files of an example source: the Data Library examples
+# of the module for "library", tests/testthat/jaspfiles/<source> for the others.
+exampleSourceDir <- function(source) {
+  if (source == "library")
+    return(file.path("inst", "examples"))
+
+  file.path("tests", "testthat", "jaspfiles", source)
 }
 
 .printTestGenerationSummary <- function(createdFiles, skippedFiles, copiedFiles, sources) {
@@ -229,8 +239,7 @@ makeTestsFromExamples <- function(path, module.dir, source, sanitize = FALSE,
 # collect created/skipped/copied paths, and report per-file progress.
 # Returns a list with components $created, $skipped, $copied.
 .processJaspFiles <- function(jaspFiles, module.dir, sourceFolder, sanitize,
-                              overwrite, copyToJaspfiles, pkgAnalyses,
-                              forceEncode) {
+                              overwrite, copyToJaspfiles, pkgAnalyses) {
   createdFiles <- character(0)
   skippedFiles <- character(0)
   copiedFiles  <- character(0)
@@ -246,8 +255,7 @@ makeTestsFromExamples <- function(path, module.dir, source, sanitize = FALSE,
           sanitize        = sanitize,
           overwrite       = overwrite,
           copyToJaspfiles = copyToJaspfiles,
-          pkgAnalyses     = pkgAnalyses,
-          forceEncode     = forceEncode
+          pkgAnalyses     = pkgAnalyses
         )
         if (!is.null(result)) {
           if (!is.null(attr(result, "copiedTo"))) {
@@ -288,7 +296,6 @@ makeTestsFromExamples <- function(path, module.dir, source, sanitize = FALSE,
 #'   \code{tests/testthat/jaspfiles/{sourceFolder}/}.
 #' @param pkgAnalyses Optional character vector of allowed analysis names for this module.
 #'   If provided, analyses not in this list will be skipped.
-#' @param forceEncode Optional character vector of option names to force-encode via regex.
 #'
 #' @return The path to the created test file (with attr "skipped" if skipped,
 #'   and attr "copiedTo" if copied), or NULL if no tests were generated
@@ -297,22 +304,9 @@ makeTestsFromExamples <- function(path, module.dir, source, sanitize = FALSE,
 makeTestsFromSingleJASPFile <- function(jaspFile, module.dir, sourceFolder,
                                         sanitize = FALSE, overwrite = FALSE,
                                         copyToJaspfiles = FALSE,
-                                        pkgAnalyses = NULL, forceEncode = NULL) {
-  # Extract options from the JASP file
-  allOptions <- analysisOptions(jaspFile)
-
-  # Ensure it's a list of options (even if single analysis)
-  if (!is.null(attr(allOptions, "analysisName"))) {
-    # Single analysis - wrap in list
-    allOptions <- list(allOptions)
-  }
-
-  if (length(allOptions) == 0) {
-    stop("No analyses found in JASP file")
-  }
-
-  # Extract dataset from the JASP file
-  dataset <- extractDatasetFromJASPFile(jaspFile)
+                                        pkgAnalyses = NULL) {
+  # The analyses of the file and the results JASP saved for them
+  analyses <- jaspSyntax::readAnalysisResultsFromJaspFile(jaspFile)
 
   # Get the base name for the test file
   baseName <- tools::file_path_sans_ext(basename(jaspFile))
@@ -362,9 +356,12 @@ makeTestsFromSingleJASPFile <- function(jaspFile, module.dir, sourceFolder,
   # Run each analysis and generate test expectations
   testBlocks <- list()
 
-  for (i in seq_along(allOptions)) {
-    opts <- allOptions[[i]]
-    analysisName <- attr(opts, "analysisName")
+  # The R syntax of an analysis is made with the QML form of the installed module
+  if (hasModuleDirs())
+    reinstallChangedModules()
+
+  for (i in seq_along(analyses)) {
+    analysisName <- analyses[[i]]$name
 
     if (is.null(analysisName)) {
       cli::cli_warn("Analysis {i} has no name, skipping.")
@@ -376,28 +373,38 @@ makeTestsFromSingleJASPFile <- function(jaspFile, module.dir, sourceFolder,
       next
     }
 
-    cli::cli_inform("Running analysis {i}/{length(allOptions)}: {.val {analysisName}}")
+    cli::cli_inform("Running analysis {i}/{length(analyses)}: {.val {analysisName}}")
 
-    # Encode options and dataset
-    encoded <- encodeOptionsAndDataset(opts, dataset, forceEncode = forceEncode)
+    # The R syntax of the analysis, with the options of the file: the test runs it
+    syntax <- tryCatch(
+      jaspFileAnalysisSyntax(jaspFile, i),
+      error = function(e) {
+        cli::cli_warn("No R syntax for analysis {.val {analysisName}}, the test runs it with runAnalysisFromJaspFile(): {e$message}")
+        NULL
+      }
+    )
 
-    # Run the analysis to get results
+    # Run the analysis again with the options and data of the file, as the test does
     tryCatch(
       {
         set.seed(1)
-        results <- runAnalysis(analysisName, encoded$dataset, encoded$options,
-          view = FALSE, quiet = TRUE, encodedDataset = TRUE
-        )
+        results <- if (is.null(syntax)) runAnalysisFromJaspFile(jaspFile, i, view = FALSE, quiet = TRUE)
+                   else                 runJaspFileAnalysisSyntax(syntax, jaspFile)
+
+        # The expectations below come from this run: it should give what JASP saved in the file
+        mismatches <- jaspFileMismatches(results, analyses[[i]])
+        if (length(mismatches) > 0)
+          warnJaspFileMismatches(i, analysisName, jaspFile, mismatches)
 
         # Generate test block with expectations from results
         testBlock <- generateExampleTestBlock(
           analysisName = analysisName,
           analysisIndex = i,
-          totalAnalyses = length(allOptions),
+          totalAnalyses = length(analyses),
           jaspFileName = basename(jaspFile),
           sourceFolder = sourceFolder,
           results = results,
-          forceEncode = forceEncode
+          syntax = syntax
         )
 
         testBlocks <- c(testBlocks, list(testBlock))
@@ -408,10 +415,10 @@ makeTestsFromSingleJASPFile <- function(jaspFile, module.dir, sourceFolder,
         testBlock <- generateExampleTestBlockBasic(
           analysisName = analysisName,
           analysisIndex = i,
-          totalAnalyses = length(allOptions),
+          totalAnalyses = length(analyses),
           jaspFileName = basename(jaspFile),
           sourceFolder = sourceFolder,
-          forceEncode = forceEncode
+          syntax = syntax
         )
         testBlocks <<- c(testBlocks, list(testBlock))
       }
@@ -424,7 +431,8 @@ makeTestsFromSingleJASPFile <- function(jaspFile, module.dir, sourceFolder,
   }
 
   # Generate the test file content
-  testContent <- generateExampleTestFileContent(baseName, sanitizedName, sourceFolder, testBlocks)
+  testContent <- generateExampleTestFileContent(baseName, sanitizedName, sourceFolder, testBlocks,
+                                               package = getModuleName(module.dir))
 
   # Write the test file
   writeLines(testContent, testFilePath)
@@ -443,20 +451,37 @@ makeTestsFromSingleJASPFile <- function(jaspFile, module.dir, sourceFolder,
 #' @param sourceFolder String indicating the source folder: \code{"library"},
 #'   \code{"verified"}, or \code{"other"}.
 #' @param testBlocks List of test block strings.
+#' @param package Name of the module package, used to find installed library examples.
 #'
 #' @return Character string with complete test file content.
 #' @keywords internal
-generateExampleTestFileContent <- function(baseName, sanitizedName, sourceFolder, testBlocks) {
+generateExampleTestFileContent <- function(baseName, sanitizedName, sourceFolder, testBlocks, package) {
   lines <- character(0)
 
   # Header
   sourceLabelCap <- paste0(toupper(substring(sourceFolder, 1, 1)), substring(sourceFolder, 2))
-  lines <- c(lines, paste0('context("', sourceLabelCap, ': ', baseName, '")'))
+  title <- encodeString(paste0(sourceLabelCap, ": ", baseName), quote = '"')
+  lines <- c(lines, paste0("context(", title, ")"))
   lines <- c(lines, "")
 
   # Helper comment
   lines <- c(lines, "# This test file was auto-generated from a JASP example file.")
-  lines <- c(lines, paste0("# The JASP file is stored in tests/testthat/jaspfiles/", sourceFolder, "/."))
+  if (sourceFolder == "library") {
+    # covr runs the tests of the installed module, where inst/examples/ is examples/
+    lines <- c(lines,
+      "# The JASP file is stored in inst/examples/.",
+      "",
+      "libraryExamplePath <- function(filename) {",
+      '  path <- testthat::test_path("..", "..", "inst", "examples", filename)',
+      "  if (file.exists(path))",
+      "    return(path)",
+      "",
+      paste0('  system.file("examples", filename, package = ', encodeString(package, quote = '"'), ", mustWork = TRUE)"),
+      "}"
+    )
+  } else {
+    lines <- c(lines, paste0("# The JASP file is stored in tests/testthat/jaspfiles/", sourceFolder, "/."))
+  }
   lines <- c(lines, "")
 
   # Add each test block
@@ -468,6 +493,14 @@ generateExampleTestFileContent <- function(baseName, sanitizedName, sourceFolder
 }
 
 
+# The messages are not cli format strings: their braces (R code in an error, a table cell) are doubled so cli shows them.
+warnJaspFileMismatches <- function(index, analysisName, jaspFile, mismatches) {
+  cli::cli_warn(c(
+    "Analysis {index} ({.val {analysisName}}) does not give the results saved in {.file {basename(jaspFile)}}; the test expects the new results:",
+    stats::setNames(gsub("([{}])", "\\1\\1", mismatches), rep("*", length(mismatches)))
+  ))
+}
+
 #' Generate a test block with expectations from analysis results
 #'
 #' @param analysisName Name of the analysis function.
@@ -477,12 +510,13 @@ generateExampleTestFileContent <- function(baseName, sanitizedName, sourceFolder
 #' @param sourceFolder String indicating the source folder: \code{"library"},
 #'   \code{"verified"}, or \code{"other"}.
 #' @param results The analysis results.
-#' @param forceEncode Optional character vector of option names to force-encode via regex.
+#' @param syntax The R syntax the test runs, or NULL to run the analysis with
+#'   \code{runAnalysisFromJaspFile()}.
 #'
 #' @return Character string with the test_that block.
 #' @keywords internal
 generateExampleTestBlock <- function(analysisName, analysisIndex, totalAnalyses, jaspFileName,
-                                     sourceFolder, results, forceEncode = NULL) {
+                                     sourceFolder, results, syntax = NULL) {
   # Extract tests from results
   tests <- tryCatch(
     {
@@ -506,33 +540,7 @@ generateExampleTestBlock <- function(analysisName, analysisIndex, totalAnalyses,
   lines <- c(lines, paste0('test_that("', testDesc, '", {'))
   lines <- c(lines, "")
 
-  # Extract from JASP file in module's jaspfiles folder
-  lines <- c(lines, "  # Load from JASP example file")
-  lines <- c(lines, paste0('  jaspFile <- testthat::test_path("jaspfiles", "', sourceFolder, '", "', jaspFileName, '")'))
-
-  # Generate appropriate options extraction based on number of analyses
-  if (totalAnalyses == 1) {
-    # Single analysis: analysisOptions returns options directly (not in a list)
-    lines <- c(lines, "  opts <- jaspTools::analysisOptions(jaspFile)")
-  } else {
-    # Multiple analyses: analysisOptions returns a list
-    lines <- c(lines, paste0("  opts <- jaspTools::analysisOptions(jaspFile)[[", analysisIndex, "]]"))
-  }
-
-  lines <- c(lines, "  dataset <- jaspTools::extractDatasetFromJASPFile(jaspFile)")
-  lines <- c(lines, "")
-
-  # Encode and run - include forceEncode if provided
-  lines <- c(lines, "  # Encode and run analysis")
-  if (!is.null(forceEncode) && length(forceEncode) > 0) {
-    forceEncodeStr <- paste0('c("', paste(forceEncode, collapse = '", "'), '")')
-    lines <- c(lines, paste0("  encoded <- jaspTools:::encodeOptionsAndDataset(opts, dataset, forceEncode = ", forceEncodeStr, ")"))
-  } else {
-    lines <- c(lines, "  encoded <- jaspTools:::encodeOptionsAndDataset(opts, dataset)")
-  }
-  lines <- c(lines, "  set.seed(1)")
-  lines <- c(lines, paste0('  results <- jaspTools::runAnalysis("', analysisName, '", encoded$dataset, encoded$options, encodedDataset = TRUE)'))
-  lines <- c(lines, "")
+  lines <- c(lines, runFromJaspFileLines(sourceFolder, jaspFileName, analysisIndex, syntax))
 
   # Add expectations
   if (length(tests) > 0) {
@@ -578,12 +586,14 @@ generateExampleTestBlock <- function(analysisName, analysisIndex, totalAnalyses,
 #' @param jaspFileName Name of the JASP file.
 #' @param sourceFolder String indicating the source folder: \code{"library"},
 #'   \code{"verified"}, or \code{"other"}.
-#' @param forceEncode Optional character vector of option names to force-encode via regex.
+#'
+#' @param syntax The R syntax the test runs, or NULL to run the analysis with
+#'   \code{runAnalysisFromJaspFile()}.
 #'
 #' @return Character string with the test_that block.
 #' @keywords internal
 generateExampleTestBlockBasic <- function(analysisName, analysisIndex, totalAnalyses, jaspFileName,
-                                          sourceFolder, forceEncode = NULL) {
+                                          sourceFolder, syntax = NULL) {
   lines <- character(0)
 
   # Test description
@@ -596,33 +606,7 @@ generateExampleTestBlockBasic <- function(analysisName, analysisIndex, totalAnal
   lines <- c(lines, paste0('test_that("', testDesc, '", {'))
   lines <- c(lines, "")
 
-  # Extract from JASP file in module's jaspfiles folder
-  lines <- c(lines, "  # Load from JASP example file")
-  lines <- c(lines, paste0('  jaspFile <- testthat::test_path("jaspfiles", "', sourceFolder, '", "', jaspFileName, '")'))
-
-  # Generate appropriate options extraction based on number of analyses
-  if (totalAnalyses == 1) {
-    # Single analysis: analysisOptions returns options directly (not in a list)
-    lines <- c(lines, "  opts <- jaspTools::analysisOptions(jaspFile)")
-  } else {
-    # Multiple analyses: analysisOptions returns a list
-    lines <- c(lines, paste0("  opts <- jaspTools::analysisOptions(jaspFile)[[", analysisIndex, "]]"))
-  }
-
-  lines <- c(lines, "  dataset <- jaspTools::extractDatasetFromJASPFile(jaspFile)")
-  lines <- c(lines, "")
-
-  # Encode and run - include forceEncode if provided
-  lines <- c(lines, "  # Encode and run analysis")
-  if (!is.null(forceEncode) && length(forceEncode) > 0) {
-    forceEncodeStr <- paste0('c("', paste(forceEncode, collapse = '", "'), '")')
-    lines <- c(lines, paste0("  encoded <- jaspTools:::encodeOptionsAndDataset(opts, dataset, forceEncode = ", forceEncodeStr, ")"))
-  } else {
-    lines <- c(lines, "  encoded <- jaspTools:::encodeOptionsAndDataset(opts, dataset)")
-  }
-  lines <- c(lines, "  set.seed(1)")
-  lines <- c(lines, paste0('  results <- jaspTools::runAnalysis("', analysisName, '", encoded$dataset, encoded$options, encodedDataset = TRUE)'))
-  lines <- c(lines, "")
+  lines <- c(lines, runFromJaspFileLines(sourceFolder, jaspFileName, analysisIndex, syntax))
 
   # Basic expectation
   lines <- c(lines, "  # Check analysis runs without error")
@@ -632,6 +616,35 @@ generateExampleTestBlockBasic <- function(analysisName, analysisIndex, totalAnal
   lines <- c(lines, "})")
 
   return(paste(lines, collapse = "\n"))
+}
+
+
+# The lines of a generated test that run analysis `analysisIndex` of a JASP file of the module again: its R syntax
+# (the call of its R wrapper) on the data of the file, or without `syntax` the analysis as the file saved it.
+runFromJaspFileLines <- function(sourceFolder, jaspFileName, analysisIndex, syntax = NULL) {
+  filename <- encodeString(jaspFileName, quote = '"')
+  if (sourceFolder == "library") {
+    jaspFileLine <- paste0("  jaspFile <- libraryExamplePath(", filename, ")")
+  } else {
+    jaspFileLine <- paste0('  jaspFile <- testthat::test_path("jaspfiles", "', sourceFolder, '", ', filename, ")")
+  }
+
+  if (is.null(syntax))
+    return(c(
+      "  # Run the analysis again with the options and data of the JASP example file",
+      jaspFileLine,
+      "  set.seed(1)",
+      paste0("  results <- jaspTools::runAnalysisFromJaspFile(jaspFile, ", analysisIndex, ")"),
+      ""
+    ))
+
+  c(
+    paste0("  # Run the R syntax of analysis ", analysisIndex, " of the JASP example file on the data of the file"),
+    jaspFileLine,
+    "  set.seed(1)",
+    paste0("  results <- jaspTools::runAnalysisSyntax(jaspFile = jaspFile, ", syntax, ")"),
+    ""
+  )
 }
 
 
@@ -658,7 +671,7 @@ getTests <- function(results) {
     }
 
     unitTestType <- NULL
-    if (all(c("data", "schema") %in% names(x))) {
+    if (isResultsTable(x)) {
       unitTestType <- "table"
     } else if (all(c("data", "width", "height") %in% names(x))) {
       unitTestType <- "plot"

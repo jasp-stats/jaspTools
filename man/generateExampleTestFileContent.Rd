@@ -8,7 +8,8 @@ generateExampleTestFileContent(
   baseName,
   sanitizedName,
   sourceFolder,
-  testBlocks
+  testBlocks,
+  package
 )
 }
 \arguments{
@@ -20,6 +21,8 @@ generateExampleTestFileContent(
 \code{"verified"}, or \code{"other"}.}
 
 \item{testBlocks}{List of test block strings.}
+
+\item{package}{Name of the module package, used to find installed library examples.}
 }
 \value{
 Character string with complete test file content.

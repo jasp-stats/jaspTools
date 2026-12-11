@@ -18,10 +18,43 @@ install.packages("remotes")
 remotes::install_github("jasp-stats/jaspTools")
 ```
 
+jaspTools needs [jaspSyntax](https://github.com/jasp-stats/jaspSyntax). It brings along jaspSyntax `development`, which goes with JASP development, from GitHub (its `Remotes`); `remotes`, `pak` and `renv` all install it from there. Its `configure` downloads the matching SyntaxInterface library.
+
+The [jasp-stats R-universe](https://jasp-stats.r-universe.dev) serves the jaspSyntax of the current JASP release (built from jaspSyntax `master`) as a binary package for Windows, macOS and Linux. To run the analyses with that release, install it and call `setupJaspTools(jaspVersion = "release")`:
+
+```
+install.packages("jaspSyntax", repos = c(jasp = "https://jasp-stats.r-universe.dev", getOption("repos")))
+```
+
+### Using another jaspSyntax
+jaspTools uses whatever jaspSyntax is installed. To run jaspTools with another jaspSyntax, install that one over it:
+
+- a branch, tag or commit of jaspSyntax:
+  ```
+  remotes::install_github("jasp-stats/jaspSyntax@<ref>", upgrade = "never")
+  ```
+  This builds from source. Set `Sys.setenv(JASPSYNTAX_RELEASE_TAG = "<release>")` first to use the SyntaxInterface library of another jaspSyntax release.
+- your own jasp-desktop build:
+  ```
+  install.packages("<path to jaspSyntax checkout>", repos = NULL, type = "source",
+                   configure.vars = "JASP_BUILD_DIR='<jasp-desktop build dir>'")
+  ```
+  or `configure.vars = "JASPSYNTAX_LIB_PATH='<path to the SyntaxInterface library>'"` for a single library file.
+
+The universe only serves the jaspSyntax of the latest JASP release, so an older one has to come from its git tag. Keep in mind that `update.packages()`, or `pak`/`install.packages()` with the universe in your repositories, replaces your jaspSyntax as soon as the universe has a higher version.
+
 Note: On some macs, it seems to be hard to build the dependency "data.table" from source resulting in the error message "clang: error: unsupported option '-fopenmp'". One hack to get around this is to select no when asked to install the package from source. This will install an older version of data.table without openmp support, which suffices for jaspTools. Alternatively, you might want to upgrade [clang](https://cran.r-project.org/bin/macosx/tools/). 
 
 After loading jaspTools with `library(jaspTools)`, you need to call `setupJaspTools()`. This is
 required once after every reinstall of jaspTools.
+
+By default jaspTools runs the analyses with the development version of JASP. To run them with the current
+JASP release, install jaspSyntax from the R-universe (see above) and call `setupJaspTools(jaspVersion = "release")`.
+To run them with another released JASP version, give its tag, e.g. `setupJaspTools(jaspVersion = "v0.99.1")` (or set the environment variable
+`JASPTOOLS_JASP_VERSION`, as CI does), in a fresh R session. That tag names a
+[jaspSyntax release](https://github.com/jasp-stats/jaspSyntax/releases): jaspTools installs jaspSyntax at that tag
+with the library of that release, and takes the html files and data sets from the jasp-desktop commit that
+library was built from. jaspBase is not part of a JASP version: the module's own jaspBase is used.
 
 ## Functionality
 At the moment jaspTools has three classes of functions.

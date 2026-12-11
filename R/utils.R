@@ -1,6 +1,8 @@
 #' @importFrom utils install.packages menu download.file unzip capture.output installed.packages packageVersion
 #' @importFrom testthat expect skip
 
+# The R function jaspBase::runJaspResults runs (runAnalysisWithOlderJaspBase): `<name>Internal` when the module has R
+# wrappers, else `<name>`, as "<module>::<function>". jaspBase::runWrappedAnalysis makes the same choice itself.
 findCorrectFunction <- function(funName) {
   modulePath <- getModulePathFromRFunction(funName)
   if (is.null(modulePath))
@@ -18,8 +20,8 @@ findCorrectFunction <- function(funName) {
 getModulePaths <- function() {
   validModules <- NULL
 
-  modulePaths <- getPkgOption("module.dirs")
-  if (length(modulePaths) > 0 && any(modulePaths != "")) {
+  modulePaths <- moduleDirsOption()
+  if (length(modulePaths) > 0) {
 
     for (modulePath in modulePaths) {
       validModuleRoot <- getValidModuleRoot(modulePath)
@@ -44,6 +46,17 @@ getModulePaths <- function() {
     stop("None of the modules specified through `setPkgOption(\"module.dirs\", ...)` are valid JASP modules. All JASP modules should be valid R packages and have these files: DESCRIPTION, NAMESPACE and inst/Description.qml.")
 
   return(validModules)
+}
+
+# The directories of the `module.dirs` option that are set.
+moduleDirsOption <- function() {
+  modulePaths <- getPkgOption("module.dirs")
+  modulePaths[nzchar(modulePaths)]
+}
+
+# Whether getModulePaths() has modules to give: those of `module.dirs`, or the working directory when it is a module.
+hasModuleDirs <- function() {
+  length(moduleDirsOption()) > 0 || !is.null(getValidModuleRoot(getwd()))
 }
 
 getModulePathFromRFunction <- function(funName) {
@@ -79,18 +92,21 @@ rFunctionExistsInModule <- function(funName, modulePath) {
 
   } else {
 
-    env <- new.env()
-    rFiles <- list.files(file.path(modulePath, "R"), pattern = "\\.[RrSsQq]$", recursive = TRUE, full.names = TRUE)
-    if (length(rFiles) == 0)
-      return(FALSE)
-
-    for (rFile in rFiles)
-      source(rFile, local = env)
-
-    if (funName %in% names(env))
-      return(TRUE)
-
+    # this is a simplified version of what base::parseNamespaceFile does
+    nsFile <- file.path(modulePath, "NAMESPACE")
+    parsed <- tryCatch(parse(nsFile), error = function(...) NULL)
+    if (is.null(parsed)) return(FALSE)
+    for (expr in as.list(parsed)) {
+      if (is.call(expr) && identical(as.character(expr[[1]]), "export"))
+        if (funName %in% as.character(expr[-1])) return(TRUE)
+      # JASP modules typically have a bare `exportPattern("^[[:alpha:]]+")` NAMESPACE, which the
+      # export() scan above misses: evaluate exportPattern() patterns against the name too.
+      if (is.call(expr) && identical(as.character(expr[[1]]), "exportPattern"))
+        for (arg in as.list(expr)[-1])
+          if (is.character(arg) && grepl(arg, funName)) return(TRUE)
+    }
     return(FALSE)
+
   }
 }
 

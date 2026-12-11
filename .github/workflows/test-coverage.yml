@@ -29,6 +29,11 @@ jobs:
         with:
           use-public-rspm: true
 
+      # jaspSyntax (development, from the Remotes of jaspTools) needs libOpenGL.so.0 and libEGL.so.1
+      - name: Install OpenGL on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libopengl0 libegl1
+
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           extra-packages: any::covr

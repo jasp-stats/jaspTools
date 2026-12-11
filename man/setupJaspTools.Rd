@@ -9,7 +9,8 @@ setupJaspTools(
   installJaspModules = FALSE,
   installJaspCorePkgs = TRUE,
   quiet = FALSE,
-  force = TRUE
+  force = TRUE,
+  jaspVersion = defaultJaspVersion()
 )
 }
 \arguments{
@@ -17,14 +18,35 @@ setupJaspTools(
 
 \item{installJaspModules}{(optional) Boolean. Should jaspTools install all the JASP analysis modules as R packages (e.g., jaspAnova, jaspFrequencies)?}
 
-\item{installJaspCorePkgs}{(optional) Boolean. Should jaspTools install jaspBase, jaspResults and jaspGraphs?}
+\item{installJaspCorePkgs}{(optional) Boolean. Should jaspTools install jaspBase and jaspGraphs?}
 
 \item{quiet}{(optional) Boolean. Should the installation of R packages produce output?}
 
-\item{force}{(optional) Boolean. Should a fresh installation of jaspResults, jaspBase, jaspGraphs and the JASP analysis modules proceed if they are already installed on your system? This is ignored if installJaspCorePkgs = FALSE.}
+\item{force}{(optional) Boolean. Should a fresh installation of jaspBase, jaspGraphs and the JASP analysis modules proceed if they are already installed on your system? This is ignored if installJaspCorePkgs = FALSE.}
+
+\item{jaspVersion}{(optional) Character. The JASP version to run the analyses with: \code{"development"} (the default),
+\code{"release"} (the current JASP release, with the jaspSyntax of the jasp-stats R-universe), or the tag of a jaspSyntax
+release built from a JASP version, e.g. \code{"v0.99.1"}. Defaults to the environment variable
+\code{JASPTOOLS_JASP_VERSION} when that is set, so CI can choose it.}
 }
 \description{
 Ensures that analyses can be run, tested and debugged locally by fetching all of the basic dependencies.
 This includes fetching the data library and html files and installing jaspBase and jaspGraphs.
 If no parameters are supplied the function will interactively ask for the location of these dependencies.
+}
+\details{
+With \code{jaspVersion = "development"} jaspTools uses jasp-desktop's development branch and the jaspSyntax that is
+installed: jaspSyntax development, which jaspTools brings along (its Remotes).
+
+With \code{jaspVersion = "release"} jaspTools uses the jaspSyntax that is installed, which should be the one of the
+jasp-stats R-universe (built from jaspSyntax master, which follows the JASP releases), and takes the html files and
+data sets from the jasp-desktop commit its library was built from. Install it first with
+\code{install.packages("jaspSyntax", repos = "https://jasp-stats.r-universe.dev")}.
+
+With the tag of a JASP version, jaspTools installs, also on CI, jaspSyntax at that tag with the SyntaxInterface library
+of that release, and takes the html files and data sets from the jasp-desktop commit that library was built from.
+
+jaspBase is not part of a JASP version: jaspSyntax does not use it, so the module's own jaspBase (on CI, that of its
+lockfile) runs the analyses with any JASP version.
+Call it in a fresh R session: an installed package that is already loaded keeps running its old code.
 }

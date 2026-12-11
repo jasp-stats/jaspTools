@@ -1,4 +1,10 @@
-on: [push, pull_request]
+# A branch with a pull request is tested by the pull_request event, so a push only tests master
+on:
+  push:
+    branches:
+      - master
+  pull_request:
+  workflow_dispatch:
 
 name: Unit Tests
 
@@ -33,6 +39,11 @@ jobs:
       - name: Install libarchive on macOS
         if: runner.os == 'macOS'
         run: brew install libarchive
+
+      # jaspSyntax (development, from the Remotes of jaspTools) needs libOpenGL.so.0 and libEGL.so.1
+      - name: Install OpenGL on Linux
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libopengl0 libegl1
 
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:

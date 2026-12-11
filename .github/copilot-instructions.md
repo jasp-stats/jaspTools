@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-jaspTools is an R package that enables JASP developers to preview, debug, and test JASP analyses locally without rebuilding the entire JASP application. It replicates the JASP runtime environment in R, including RCPP bridges, data handling, and state management.
+jaspTools is an R package that enables JASP developers to preview, debug, and test JASP analyses locally without rebuilding the entire JASP application. It runs the real JASP runtime in R through the SyntaxInterface bridge (the same native library jaspSyntax uses): datasets become genuine JASP DataSets, options are validated and encoded by the analysis' own QML form, and jaspBase gives the results with the plain column names again.
 
 ## Architecture
 
@@ -12,15 +12,15 @@ jaspTools uses specialized environments for variable scoping:
 
 1. **`.pkgenv$internal`**: Internal runtime state (dataset, state, module MD5 checksums). Access via `.setInternal()` and `.getInternal()` in `R/pkg-settings.R`.
 2. **`.pkgenv$pkgOptions`**: User-configurable settings (module paths, HTML directory, data directories). Access via `setPkgOption()` and `getPkgOption()`.
-3. **`.GlobalEnv`**: RCPP bridge functions that JASP analyses expect globally (`.ppi`, `.baseCitation`, `.readDatasetToEndNative`, etc.). Injected by `.insertRbridgeIntoEnv()` in `R/rbridge.R`.
+3. **`.GlobalEnv`**: RCPP bridge functions that JASP analyses expect globally (`.ppi`, `.baseCitation`, `.readDatasetToEndNative`, etc.). These are the REAL engine implementations, installed into `.GlobalEnv` when the SyntaxInterface bridge initializes (any `jaspSyntax::loadDataSet(s)` call). jaspTools no longer fakes them.
 
 ### Analysis Execution Flow
 
 1. **Setup**: `setupJaspTools()` fetches dependencies (jaspBase, jaspGraphs, datasets, HTML resources) and validates paths
 2. **Options**: `analysisOptions()` parses QML files, JASP files, or JSON to generate option lists
-3. **Runtime Init**: `initAnalysisRuntime()` in `R/run.R` sets up dataset, state, and global RCPP masks
-4. **Execution**: `runAnalysis()` calls `jaspBase::runJaspResults()` with the analysis function
-5. **Output**: Results are converted to JSON and optionally displayed via `view()` using JASP's HTML/JS/CSS
+3. **Runtime Init**: `initAnalysisRuntime()` in `R/run.R` loads the data into the bridge workspace as a real DataSet (`jaspSyntax::loadDataSet()`); a named `datasets` list for multiDataSetAware runs is loaded by jaspBase in the next step
+4. **Execution**: `runAnalysis()` resolves the analysis through `jaspSyntax::resolveAnalysisQml()` (Description.qml is authoritative for func -> qml/preloadData) and calls `jaspBase::runWrappedAnalysis()`, the function every R wrapper of an analysis calls: the QML form validates and encodes the options like the engine does (junk options are rejected, `.meta` is stamped, multi-dataset slices are queued keyed by filter id), and the analysis (`<name>Internal` when the module has R wrappers, else `<name>`) reads its encoded data through the bridge hooks in `.GlobalEnv`
+5. **Output**: jaspBase (0.20.6 or later) gives the results JSON with the plain column names (with an older jaspBase, which a module's `renv.lock` may pin, `runAnalysis()` falls back to `jaspSyntax::loadQmlAndParseOptionsStatus()` + `jaspBase::runJaspResults()` and decodes the results with `jaspSyntax::decodeJsonText()`, see `runAnalysisWithOlderJaspBase()`), as the engine sends them in JASP, and they are optionally displayed via `view()` using JASP's HTML/JS/CSS
 
 **Critical**: S3 methods from `common.R` are temporarily exported to `.GlobalEnv` during analysis execution (see `Developers-note.md` "Handling of S3 methods").
 
@@ -70,28 +70,49 @@ options <- analysisOptions("path/to/analysis.jasp")  # Returns list if multiple 
 # For multi-analysis files, access by index: options[[1]], options[[2]], etc.
 ```
 
-### Encoding Options and Datasets
+### Encoding Is the Bridge's Job
 
-For reproducible testing, use `encodeOptionsAndDataset()` to standardize variable names and types:
+Options and datasets are passed in PLAIN user names; the bridge encodes them exactly like the
+engine does (real `JASPColumn_<dataSetId>_<n>_Encoded` names from the DataSet's ColumnEncoder)
+and jaspBase gives the results with the plain names again. There is no encoding or decoding in
+jaspTools - if you find yourself renaming columns to `jaspColumn*` by hand, stop: that was
+the pre-parity mirror and it cannot survive a real bridge run (the bridge re-encodes whatever
+it loads).
 
 ```r
-# Encode options and dataset for reproducible testing
 options <- analysisOptions("path/to/file.jasp")
 dataset <- extractDatasetFromJASPFile("path/to/file.jasp")
-
-encoded <- encodeOptionsAndDataset(options, dataset)
-# encoded$options: Options with variables renamed to jaspColumn1, jaspColumn2, etc.
-# encoded$dataset: Dataset with matching column names and proper type coercion
-# encoded$encodingMap: Mapping from original names to encoded names
-
-# Run with encoded data (skip type detection)
-runAnalysis("AnalysisName", encoded$dataset, encoded$options, encodedDataset = TRUE)
+runAnalysis("AnalysisName", dataset, options)   # plain in, plain out; engine semantics in between
 ```
 
-The encoding process:
-1. Scans options for variables with `.types` metadata (e.g., `variables` and `variables.types`)
-2. Creates unique variable-type pairs and maps them to `jaspColumn1`, `jaspColumn2`, etc.
-3. Applies type coercion: `"nominal"` → factor, `"ordinal"` → ordered, `"scale"` → numeric
+### Running the Analyses of a JASP File Again
+
+To run an analysis with what a .jasp file saved, use `runAnalysisFromJaspFile()`: the data is
+loaded from the file as JASP opens it (column types and labels included), the saved options go
+unchanged to `jaspBase::runWrappedAnalysis()` with the module version of the file, so its QML
+form upgrades them like JASP does. `expect_equal_jasp_file()` compares the tables of the run
+with the results JASP saved in the file.
+
+```r
+jaspFile <- "path/to/file.jasp"
+set.seed(1)
+results <- runAnalysisFromJaspFile(jaspFile, 2)   # the 2nd analysis, or its name
+expect_equal_jasp_file(results, jaspFile, 2)
+```
+
+### Running the R Syntax of an Analysis
+
+`runAnalysisSyntax()` runs a call of the R wrapper of an analysis (the R syntax JASP shows) and gives
+the results as `runAnalysis()` does. With `jaspFile`, the data of that file is loaded first, for a
+call with `data = NULL`; otherwise the call gives its own data.
+
+```r
+set.seed(1)
+results <- runAnalysisSyntax(jaspFile = jaspFile, jaspTTests::TTestOneSample(
+          data = NULL,
+          version = "0.96.5",
+          dependent = ~ Weight))
+```
 
 ### Generating Tests from JASP Example Files
 
@@ -130,7 +151,8 @@ makeTestsFromExamples(sanitize = TRUE)
 
 Generated test files:
 - Named `test-{source}-{filename}.R` in `tests/testthat/` (e.g., `test-library-MyAnalysis.R`)
-- Load options and data from JASP files at runtime via `testthat::test_path("jaspfiles", "{source}", "file.jasp")`
+- Run the R syntax of each analysis (the call of its R wrapper, made by `jaspSyntax::analysisSyntax()` with the options of the file upgraded to the module version) with `runAnalysisSyntax(jaspFile = testthat::test_path("jaspfiles", "{source}", "file.jasp"), <module>::<Analysis>(data = NULL, version = ..., ...))`; an analysis without R wrapper runs with `runAnalysisFromJaspFile(jaspFile, <index>)`
+- Are generated from that run; the generator warns when its tables differ from the results saved in the file
 - Include table expectations via `expect_equal_tables()`
 - Include plot expectations via `expect_equal_plots()` with unique names: `analysis-1_figure-1_plot-title`
 
@@ -172,7 +194,7 @@ When `reinstall.modules = TRUE` (default), jaspTools tracks MD5 checksums of `R/
 
 ### Function Name Resolution
 
-Analysis functions may have `Internal` suffixes. `findCorrectFunction()` searches for `FunctionNameInternal` first, falling back to `FunctionName`. Always reference by the user-facing name.
+Analysis functions may have `Internal` suffixes. `jaspBase::runWrappedAnalysis()` runs `FunctionNameInternal` when the module exports it, else `FunctionName`. Always reference by the user-facing name.
 
 ### QML Parsing
 
@@ -188,11 +210,11 @@ Analysis functions may have `Internal` suffixes. `findCorrectFunction()` searche
 2. **Missing `module.dirs`**: If not set and CWD isn't a module, you'll hit "jaspTools needs to know what module to obtain resources from."
 3. **QML vs. JSON vs. JASP file confusion**: `analysisOptions()` accepts all three but requires exact formats. JSON must include outer `{}`, JASP files need `.jasp` extension.
 4. **Test environment detection**: `insideTestEnvironment()` checks for `testthat` in the call stack. Tests automatically set `view = FALSE` and `quiet = TRUE`.
-5. **RNG differences**: Use `options(jaspLegacyRngKind = TRUE/FALSE)` to match JASP's RNG behavior. `fixRNGForTesting()` is deprecated.
+5. **RNG differences**: Use `options(jaspLegacyRngKind = TRUE/FALSE)` to match JASP's RNG behavior.
 
 ## External Dependencies
 
-- **jaspBase**: Core JASP R infrastructure, provides `runJaspResults()` and utility functions
+- **jaspBase**: Core JASP R infrastructure, provides `runWrappedAnalysis()` and utility functions
 - **jaspGraphs**: Plotting system for JASP-compatible graphics
 - **jaspResults**: Legacy state container (now merged into jaspBase)
 - **vdiffr**: Visual regression testing for plots
@@ -202,12 +224,11 @@ Check versions with `.checkUpdatesJaspCorePkgs()` on package load.
 
 ## File Organization
 
-- `R/run.R`: Analysis execution, RCPP mask setup, JSON conversion. Supports `encodedDataset` parameter for pre-encoded data.
+- `R/run.R`: Analysis execution through the SyntaxInterface bridge (option parsing, results decoding). `datasets` parameter for multiDataSetAware runs.
 - `R/test.R`: Testing infrastructure, `testAnalysis()`, `testAll()`
 - `R/test-agent.R`: Agent-friendly test wrappers, `agentTestAll()`, `agentTestAnalysis()`
 - `R/options.R`: Option parsing from QML/JASP/JSON. Cross-platform path handling for `.jasp` files.
-- `R/dataset.R`: Dataset loading, type conversion, `extractDatasetFromJASPFile()`, `encodeOptionsAndDataset()`
-- `R/rbridge.R`: RCPP bridge replacements (`.readDatasetToEndNative`, `.requestTempFileNameNative`, etc.)
+- `R/dataset.R`: Dataset loading/resolution (`loadCorrectDataset`), `extractDatasetFromJASPFile()`
 - `R/pkg-setup.R`: Initial setup, dependency fetching
 - `R/utils.R`: Module path resolution, validation, helper functions
 - `R/test-generator.R`: Auto-generate test expectations from results, `makeTestsFromExamples()`. JASP files live in `tests/testthat/jaspfiles/{library,verified,other}/`; generated tests are named `test-{source}-{name}.R`.
