@@ -39,6 +39,11 @@
 #' @export expect_equal_tables
 expect_equal_tables <- function(test, ref, label=NULL) {
   if (length(test) == 0) {
+    # A table without rows that should have none passes; NULL (no table at this path) still fails
+    if (is.list(test) && length(ref) == 0) {
+      testthat::succeed()
+      return()
+    }
     expect(FALSE, getEmptyTestMsg("expect_equal_tables()"))
     return()
   }

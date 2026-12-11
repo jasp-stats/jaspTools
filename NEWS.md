@@ -14,6 +14,9 @@
   data of its .jasp file: the call of its R wrapper, with the options of the file upgraded to the version of the module
   (`jaspSyntax::analysisSyntax()`). An analysis without R wrapper is run with `runAnalysisFromJaspFile()` instead. The
   generator warns when an analysis no longer gives the results saved in its file.
+* `makeTestsFromExamples()` also tests the tables without rows (a casewise diagnostics table without outliers, for
+  example), and the test expects them to stay empty. `expect_equal_tables(table, list())` passes for such a table and
+  still fails when there is no table at that path (#77).
 * With a jaspBase before 0.20.6 (which the `renv.lock` of a module may still pin), `runAnalysis()` runs the analysis as
   before: jaspTools parses the options through the QML form, calls `jaspBase::runJaspResults()` and decodes the
   results. `runAnalysisSyntax()` decodes the results of the R wrapper itself then. `runAnalysisFromJaspFile()` needs
