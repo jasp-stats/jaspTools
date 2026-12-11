@@ -75,6 +75,18 @@ test_that("the standalone table opens with the default JASP number formats", {
     ' | Baseline (formatted) 1.23 | Baseline (full precision) 1.23456</output>'), fixed = TRUE)
 })
 
+test_that("inlined Desktop scripts preserve closing tags inside JavaScript strings", {
+  module <- withr::local_tempdir()
+  local_mocked_bindings(.isSetupComplete = function() TRUE, getPkgOption = function(name) module)
+  writeSnapshotText('const lower = "</script>";', file.path(module, "js", "underscore-min.js"))
+  writeSnapshotText('const mixed = "</ScRiPt>";', file.path(module, "js", "utils.js"))
+  path <- file.path(module, "tests", "testthat", "_snaps", "model", "estimate.table.new.json")
+  writeSnapshotText(snapshotTableJSON(list(schema = list(fields = list()), data = list())), path)
+  html <- snapshotText(reviewSnapshots(module, file.path(module, "review.html"), open = FALSE))
+  expect_match(html, 'const lower = "<\\/script>";', fixed = TRUE)
+  expect_match(html, 'const mixed = "<\\/ScRiPt>";', fixed = TRUE)
+})
+
 test_that("a standalone table without Desktop resources opens at full precision", {
   local_mocked_bindings(.isSetupComplete = function() FALSE)
   module <- withr::local_tempdir()

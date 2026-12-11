@@ -120,9 +120,12 @@ writeSnapshotReview <- function(modulePath, ids, output, open) {
     scripts <- file.path(htmlDir, "js", c("underscore-min.js", "utils.js"))
     if (length(htmlDir) && nzchar(htmlDir) && all(file.exists(scripts))) {
       license <- snapshotText(file.path(assets, "JASP-Desktop-LICENSE.txt"))
+      desktopJS <- paste(vapply(scripts, snapshotText, ""), collapse = "\n")
+      # Escape the slash while preserving the original case in JavaScript strings.
+      desktopJS <- gsub("</(script)", "<\\\\/\\1", desktopJS, ignore.case = TRUE)
       js <- paste0("/* JASP Desktop utils.js, AGPL-3.0-or-later\n",
                    "https://github.com/jasp-stats/jasp-desktop (Desktop/html/js/utils.js)\n", license, "\n*/\n",
-                   paste(vapply(scripts, snapshotText, ""), collapse = "\n"), "\n", js)
+                   desktopJS, "\n", js)
     }
   }
   replacements <- list("/* SNAPSHOT_REVIEW_CSS */" = snapshotText(file.path(assets, "review.css")),

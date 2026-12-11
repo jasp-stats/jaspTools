@@ -169,11 +169,14 @@ test_that("declared p-values use a pure relative allowance unless the column opt
   a <- snapshotExampleTable()
   a$schema$fields[[3L]] <- list(name = "p", type = "pvalue")
   a$data[[1L]]$p <- 1e-22
+  a$data[[2L]]$p <- list(type = "number", value = 0)
   a$data[[1L]]$estimate <- list(type = "pvalue", value = 1e-22)
   b <- a
   b$data[[1L]]$p <- 0
+  b$data[[2L]]$p$value <- 1e-15
   b$data[[1L]]$estimate$value <- 1e-19
-  d <- snapshotTableDiff(a, b, snapshotTableTolerance(atol = 0.1))
+  d <- snapshotTableDiff(a, b, snapshotTableTolerance(atol = 0.1), merge = TRUE)
+  expect_identical(d$merged$data[[2L]]$p, a$data[[2L]]$p)
   expect_length(d$changes, 2L)
   expect_true(all(vapply(d$changes, function(x) x$tolerance$atol == 0, logical(1))))
   policy <- snapshotTableTolerance(columns = list(p = list(atol = 1e-20)))
@@ -181,6 +184,8 @@ test_that("declared p-values use a pure relative allowance unless the column opt
   expect_identical(d$merged$data[[1L]]$p, a$data[[1L]]$p)
   expect_identical(d$changes[[1L]]$column, "estimate")
   expect_identical(d$merged$data[[1L]]$estimate, b$data[[1L]]$estimate)
+  expect_identical(d$merged$data[[2L]]$p, b$data[[2L]]$p)
+  expect_identical(d$changes[[2L]]$tolerance$atol, 1e-20)
 })
 
 test_that("tolerances validate scopes, component names and finite values", {

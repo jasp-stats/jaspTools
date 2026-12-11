@@ -12,10 +12,18 @@
 * `reviewSnapshots()` shows table, HTML and figure changes together.
   Tables open with JASP's default number formatting. Click once for
   full-precision differences, then cycle through the candidate and baseline.
-  `manageTestPlots()` opens the same reviewer for pending figures.
   `agentTestAnalysis()` and `agentTestAll()` link the report from their results
   and logs. `applySnapshotReview()` applies exported decisions and returns
   comments for each reviewed snapshot.
+* On the first local run, `expect_equal_plots()` fails and stages a
+  `.new.svg` and, when available, a `.new.rds` plot structure for
+  `reviewSnapshots()`. `manageTestPlots()` now opens the offline figure
+  reviewer in place of `testthat::snapshot_review()`. Export decisions
+  from the page and apply them with `applySnapshotReview()` to accept figures.
+* jaspTools disables testthat snapshot pruning during module test runs.
+  Delete obsolete references explicitly. When a module has accepted `.md`
+  snapshots, `runModuleTestDir()` sets `TESTTHAT_PARALLEL=false` for that run
+  to preserve the Markdown references.
 
 # jaspTools 0.21.0
 

@@ -458,10 +458,13 @@ publishGeneratedTest <- function(testFile, jaspFile, copiedTo, content = NULL, s
       stop("Test file changed during generation: ", testFile, call. = FALSE)
   }
 
+  snapRoot <- file.path(root, "_snaps")
+  dir.create(snapRoot, showWarnings = FALSE)
+  localSnapshotReviewLock(snapRoot)
   stage <- file.path(root, basename(tempfile(".jaspTools-generate-", tmpdir = root)))
   if (!dir.create(stage))
     stop("Could not stage the generated test in ", stage, call. = FALSE)
-  on.exit(unlink(stage, recursive = TRUE, expand = FALSE))
+  on.exit(unlink(stage, recursive = TRUE, expand = FALSE), add = TRUE)
   existing <- snapshotFiles[file.exists(snapshotFiles)]
   if (length(existing) && !all(file.copy(existing, stage, copy.mode = FALSE)))
     stop("Could not stage the existing snapshots for ", testFile, call. = FALSE)
@@ -630,10 +633,8 @@ generateExampleTestBlock <- function(analysisName, analysisIndex, totalAnalyses,
                                      sourceFolder, results, syntax = NULL,
                                      tests = getTests(results$results, analysisIndex, totalAnalyses > 1L)) {
   desc <- generatedTestDescription(analysisName, analysisIndex, totalAnalyses, is.null(results))
-  lines <- c(paste0("test_that(", encodeString(desc, quote = '"'), ", {"),
-             runFromJaspFileLines(sourceFolder, jaspFileName, analysisIndex, syntax),
-             resultExpectationLines(tests), "})")
-  paste(lines, collapse = "\n")
+  preamble <- runFromJaspFileLines(sourceFolder, jaspFileName, analysisIndex, syntax)
+  generatedResultTestBlock(tests, analysisName, desc, preamble)
 }
 
 generatedTestDescription <- function(analysisName, analysisIndex, totalAnalyses, failed = FALSE) {
@@ -840,15 +841,18 @@ resultExpectationLines <- function(tests = list(), shareResults = FALSE) {
 }
 
 makeExpectations <- function(tests, name, options, dataset, datasets = NULL) {
-  desc <- encodeString(paste(name, "results match"), quote = '"')
   preamble <- strsplit(addPreambleLines(name, options, dataset, datasets), "\n", fixed = TRUE)[[1L]]
-  opening <- paste0("test_that(", desc, ", {")
+  generatedResultTestBlock(tests, name, paste(name, "results match"), c(paste0("  ", preamble), ""))
+}
+
+generatedResultTestBlock <- function(tests, name, description, preamble) {
+  opening <- paste0("test_that(", encodeString(description, quote = '"'), ", {")
   plots <- which(vapply(tests, function(test) test$type == "plot", logical(1)))
   laterPlots <- plots[-1L]
   # Keep the status check in the first plot block so plot-only runs also report failed analyses.
   shareResults <- length(laterPlots) > 0L
   firstTests <- if (shareResults) tests[-laterPlots] else tests
-  lines <- c(opening, paste0("  ", preamble), "", resultExpectationLines(firstTests, shareResults), "})")
+  lines <- c(opening, preamble, resultExpectationLines(firstTests, shareResults), "})")
   if (!shareResults) return(paste(lines, collapse = "\n"))
 
   lines <- c("shared <- new.env(parent = emptyenv())", "", lines, "",

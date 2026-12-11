@@ -103,6 +103,31 @@ test_that("a skipped plot in a manual replay leaves later plots reviewable", {
   }
 })
 
+test_that("generated example tests check later plots after an earlier plot skips", {
+  testDir <- withr::local_tempdir()
+  plotNode <- function(key) list(title = key, data = key, width = 300L, height = 200L)
+  result <- list(status = "complete", results = list(a = plotNode("A"), b = plotNode("B")),
+                 state = list(figures = list(A = list(obj = "A"), B = list(obj = "B"))))
+  runs <- 0L
+  local_mocked_bindings(
+    runAnalysisFromJaspFile = function(...) {
+      runs <<- runs + 1L
+      result
+    },
+    expect_equal_plots = function(test, name) {
+      if (test == "A") skip("first plot skipped")
+      expect_identical(name, "analysis-2_figure-2_b")
+    }
+  )
+  code <- generateExampleTestBlock("Example", 2, 2, "example.jasp", "other", result)
+  writeLines(code, file.path(testDir, "test-example.R"))
+  replay <- as.data.frame(testthat::test_dir(testDir, reporter = "silent"))
+  expect_identical(runs, 1L)
+  expect_identical(replay$test, c("Example (analysis 2) results match", "Example plot analysis-2_figure-2_b matches"))
+  expect_equal(replay$skipped, c(TRUE, FALSE))
+  expect_equal(replay$passed[2L], 1L)
+})
+
 test_that("result metadata distinguishes HTML, report and JSON in nested collections", {
   meta <- list(
     list(type = "collection", name = "outer", meta = list(
@@ -335,6 +360,12 @@ test_that("failed publication restores the generated test, example, references a
   expect_identical(hashes(), old)
 
   writeSnapshotText("new fixture\n", fixture)
+  lock <- file.path(dirname(snapDir), ".jaspTools-review-lock")
+  expect_true(dir.create(lock))
+  expect_error(publish(), "Cannot acquire the snapshot review lock")
+  expect_true(dir.exists(lock))
+  expect_identical(hashes(), old)
+  unlink(lock, recursive = TRUE)
   realHashes <- snapshotDecisionHashes
   fail <- TRUE
   local_mocked_bindings(snapshotDecisionHashes = function(root, paths) {
@@ -346,10 +377,12 @@ test_that("failed publication restores the generated test, example, references a
     value
   })
   expect_error(publish(), "simulated final publication failure")
+  expect_false(dir.exists(lock))
   expect_identical(hashes(), old)
 
   fail <- FALSE
   publish()
+  expect_false(dir.exists(lock))
   expect_identical(snapshotText(testFile), "new test\n")
   expect_identical(snapshotText(copy), "new fixture\n")
   expect_identical(snapshotText(file.path(snapDir, "change.new.html")), "changed\n")

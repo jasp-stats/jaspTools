@@ -63,10 +63,10 @@ snapshotTableTolerance <- function(rtol = NULL, atol = NULL, columns = NULL, fie
     return(NULL)
   column <- policy$columns[[id]]
   rtol <- if (is.null(column$rtol)) policy$rtol else column$rtol
-  atol <- if (is.null(column$atol)) policy$atol else column$atol
+  numberAtol <- if (is.null(column$atol)) policy$atol else column$atol
   pvalueAtol <- if (is.null(column$atol)) 0 else column$atol
-  list(type = type, rtol = rtol, atol = if (type == "pvalue") pvalueAtol else atol,
-       pvalueAtol = pvalueAtol)
+  list(type = type, rtol = rtol, atol = if (type == "pvalue") pvalueAtol else numberAtol,
+       numberAtol = numberAtol, pvalueAtol = pvalueAtol)
 }
 
 # Array members inherit the type of their enclosing value. In typed JASP
@@ -78,7 +78,7 @@ snapshotTableTolerance <- function(rtol = NULL, atol = NULL, columns = NULL, fie
   if (is.null(type)) return(precision)
   if (length(type) != 1L || !type %in% c("number", "pvalue", "mixed")) return(NULL)
   precision$type <- type
-  if (type == "pvalue") precision$atol <- precision$pvalueAtol
+  precision$atol <- if (type == "pvalue") precision$pvalueAtol else precision$numberAtol
   precision
 }
 

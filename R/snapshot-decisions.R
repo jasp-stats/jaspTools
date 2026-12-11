@@ -61,16 +61,8 @@ applySnapshotReview <- function(decisions, modulePath = ".") {
     return(result)
 
   root <- snapshotReviewRoot(modulePath)
-  if (any(result$action == "accept")) {
-    lock <- file.path(root, ".jaspTools-review-lock")
-    if (!dir.create(lock, showWarnings = FALSE))
-      stop("Cannot acquire the snapshot review lock at ", lock, ".", call. = FALSE)
-    on.exit({
-      if (identical(normalizePath(lock, winslash = "/", mustWork = FALSE), lock) &&
-          !length(list.files(lock, all.files = TRUE, no.. = TRUE)))
-        unlink(lock, recursive = TRUE, expand = FALSE)
-    }, add = TRUE)
-  }
+  if (any(result$action == "accept"))
+    localSnapshotReviewLock(root)
   known <- snapshotReviewIds(modulePath, includeUnchanged = TRUE)
   if (any(!result$id %in% known))
     stop("Unknown snapshot id: ", result$id[!result$id %in% known][1L], call. = FALSE)
@@ -107,6 +99,16 @@ applySnapshotReview <- function(decisions, modulePath = ".") {
   if (length(changes))
     commitSnapshotDecisions(root, changes, final)
   result
+}
+
+localSnapshotReviewLock <- function(root, envir = parent.frame()) {
+  lock <- file.path(root, ".jaspTools-review-lock")
+  if (snapshotLinkedPaths(root) || !dir.create(lock, showWarnings = FALSE))
+    stop("Cannot acquire the snapshot review lock at ", lock, ".", call. = FALSE)
+  withr::defer({
+    if (!snapshotLinkedPaths(lock) && !length(list.files(lock, all.files = TRUE, no.. = TRUE)))
+      unlink(lock, recursive = TRUE, expand = FALSE)
+  }, envir = envir)
 }
 
 # Check every component, including the parent of a yet-to-be-created reference.
