@@ -48,8 +48,9 @@ loadCorrectDataset <- function(x) {
       return(utils::read.csv(x, header = TRUE, check.names = FALSE, stringsAsFactors = TRUE))
     }
 
-    # check if it's a name of a JASP dataset
-    locations <- getPkgOption("data.dirs")
+    # check if it's a name of a JASP dataset: one of the Data Library examples of the module(s) being worked on
+    # (they moved from jasp-desktop's Resources/Data Sets into the modules), or one of the data.dirs
+    locations <- c(moduleExampleDirs(), getPkgOption("data.dirs"))
     allDatasets <- c()
     for (location in locations) {
 
@@ -72,6 +73,32 @@ loadCorrectDataset <- function(x) {
     stop(paste(x, "not found"))
   }
   stop(paste("Cannot handle data of type", mode(x)))
+}
+
+# The folders with the Data Library examples of the module(s) being tested: inst/examples/ of the module checkouts of
+# `module.dirs` (or of the working directory when it is in a module), and examples/ of those modules installed, and
+# of the package testthat is testing (covr runs the tests of the installed package, where inst/examples/ is examples/).
+moduleExampleDirs <- function() {
+  modulePaths <- moduleDirsOption()
+  if (length(modulePaths) == 0)
+    modulePaths <- getValidModuleRoot(getwd())
+
+  dirs     <- character(0)
+  pkgNames <- Sys.getenv("TESTTHAT_PKG")
+  for (modulePath in modulePaths) {
+    moduleRoot <- getValidModuleRoot(modulePath)
+    if (is.null(moduleRoot))
+      next
+
+    dirs     <- c(dirs, file.path(moduleRoot, "inst", "examples"))
+    pkgNames <- c(pkgNames, tryCatch(getModuleName(moduleRoot), error = function(e) ""))
+  }
+
+  for (pkgName in unique(pkgNames[nzchar(pkgNames)]))
+    dirs <- c(dirs, system.file("examples", package = pkgName))
+
+  dirs <- dirs[nzchar(dirs) & dir.exists(dirs)]
+  unique(normalizePath(dirs, winslash = "/"))
 }
 
 setFilename <- function(x, name) {
