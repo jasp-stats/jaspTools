@@ -171,3 +171,18 @@ test_that("tests written for encodeOptionsAndDataset() still run", {
 
   expect_true("encodedDataset" %in% names(formals(runAnalysis)))
 })
+
+test_that("the results json is read from what runWrappedAnalysis gives, with any jaspBase", {
+  # jaspBase 0.20.8 and later: the results as R objects, with the json in attribute "json"
+  rObjects <- structure(list(table = data.frame(x = 1)), json = '{"results":{}}',
+                        class = c("jaspContainerWrapper", "jaspWrapper"))
+  expect_true(isWrappedAnalysisResult(rObjects))
+  expect_identical(getJsonResultsFromJaspResults(rObjects), '{"results":{}}')
+
+  # an older jaspBase: jaspResults itself
+  jaspResults <- structure(list(), class = c("jaspResultsR", "R6"))
+  expect_true(isWrappedAnalysisResult(jaspResults))
+
+  expect_false(isWrappedAnalysisResult(list(table = data.frame(x = 1))))
+  expect_false(isWrappedAnalysisResult("done"))
+})

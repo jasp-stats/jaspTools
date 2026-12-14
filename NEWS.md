@@ -24,6 +24,10 @@
   Delete obsolete references explicitly. When a module has accepted `.md`
   snapshots, `runModuleTestDir()` sets `TESTTHAT_PARALLEL=false` for that run
   to preserve the Markdown references.
+* `runAnalysis()`, `runAnalysisFromJaspFile()` and `runAnalysisSyntax()` also
+  work with a jaspBase whose `runWrappedAnalysis()` gives the results as R
+  objects (with the results JSON in `jaspBase::resultsJson()`) instead of
+  `jaspResults`.
 
 # jaspTools 0.21.0
 

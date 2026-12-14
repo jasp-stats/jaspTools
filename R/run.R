@@ -418,8 +418,19 @@ transferPlotsFromjaspResults <- function() {
   }
 }
 
-getJsonResultsFromJaspResults <- function(jaspResults) {
-  return(jaspResults$.__enclos_env__$private$getResults())
+# The results JSON of a run. jaspBase::runWrappedAnalysis gives the results as R objects, with the JSON in attribute
+# "json" (jaspBase::resultsJson, jaspBase 0.20.8 and later); jaspBase::runJaspResults, and runWrappedAnalysis of an older
+# jaspBase, give jaspResults itself.
+getJsonResultsFromJaspResults <- function(returnVal) {
+  if (inherits(returnVal, "jaspResultsR"))
+    return(returnVal$.__enclos_env__$private$getResults())
+
+  attr(returnVal, "json", exact = TRUE)
+}
+
+# Whether `returnVal` is what jaspBase::runWrappedAnalysis gives (see getJsonResultsFromJaspResults).
+isWrappedAnalysisResult <- function(returnVal) {
+  inherits(returnVal, "jaspResultsR") || is.character(attr(returnVal, "json", exact = TRUE))
 }
 
 .resetRunTimeInternals <- function() {
