@@ -51,7 +51,7 @@ runAnalysisSyntax <- function(analysis, jaspFile = NULL, view = TRUE, quiet = FA
 
   returnVal <- runQuietly(function() analysis, list(), display$quiet)
 
-  if (!inherits(returnVal, "jaspResultsR"))
+  if (!isWrappedAnalysisResult(returnVal))
     stop("`analysis` must be a call of the R wrapper of an analysis, which gives the results of jaspBase::runWrappedAnalysis()",
          call. = FALSE)
 
