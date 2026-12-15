@@ -95,7 +95,7 @@ analysisOptions <- function(source) {
 analysisOptionsFromQMLFile <- function(analysis) {
   info <- analysisRunInfo(analysis)
 
-  options <- jaspSyntax::parseQmlOptions(
+  options <- withoutConstraintWarnings(jaspSyntax::parseQmlOptions(
     qmlFile            = info$qmlFile,
     moduleName         = info$moduleName,
     analysisName       = info$analysisName,
@@ -104,12 +104,26 @@ analysisOptionsFromQMLFile <- function(analysis) {
     includeMeta        = FALSE,
     includeTypeOptions = FALSE,
     isolated           = FALSE
-  )
+  ))
   options <- dropEmptyListOptions(options)
   attr(options, "analysisName") <- analysis
 
   # runAnalysis gives the form only the options a test sets: see formOptions.R
   return(formDefaultOptions(options))
+}
+
+# The defaults are parsed without data, so the constraints of a form that depend on it cannot be met: with
+# `max: dataSetInfo.rowCount` (0 without data) a form rejects its own default. jaspSyntax keeps the options and warns
+# about them (jasp-desktop#6459); here that warning is only noise, as runAnalysis checks the options with its data.
+# Other warnings (e.g. those of an upgrade of the options) still come through.
+withoutConstraintWarnings <- function(expr) {
+  withCallingHandlers(
+    expr,
+    warning = function(w) {
+      if (startsWith(conditionMessage(w), "The options do not meet the constraints of the form"))
+        invokeRestart("muffleWarning")
+    }
+  )
 }
 
 dropEmptyListOptions <- function(options) {
@@ -123,7 +137,7 @@ readQML <- function(file) {
   lifecycle::deprecate_warn("0.20.1", "readQML()", "analysisOptions()", env = asNamespace("jaspTools"))
 
   options <- tryCatch(
-    jaspSyntax::parseQmlOptions(file, includeMeta = FALSE, includeTypeOptions = FALSE, isolated = FALSE),
+    withoutConstraintWarnings(jaspSyntax::parseQmlOptions(file, includeMeta = FALSE, includeTypeOptions = FALSE, isolated = FALSE)),
     error = function(e) {
       if (!grepl("Cannot create QML Form", conditionMessage(e), fixed = TRUE))
         stop(e)
