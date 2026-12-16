@@ -201,6 +201,31 @@ test_that("a single import cannot collide with an existing fixture after sanitiz
   expect_identical(readLines(testFile), "original test")
 })
 
+test_that("changing sanitize between imports cannot reuse another example's test", {
+  module <- withr::local_tempdir()
+  fixtures <- exampleSourceDir("other", module)
+  dir.create(fixtures, recursive = TRUE)
+  writeLines("original", file.path(fixtures, "A B.jasp"))
+  testFile <- file.path(module, "tests", "testthat", exampleTestFilename("A B", "other", TRUE))
+  block <- runFromJaspFileLines("other", "A B.jasp", 1)
+  writeLines(generateExampleTestFileContent("A B", "other", list(block)), testFile)
+  original <- readLines(testFile)
+  incoming <- file.path(module, "A-B.jasp")
+  writeLines("new", incoming)
+
+  for (overwrite in c(FALSE, TRUE)) {
+    expect_error(.processJaspFiles(incoming, module, "other", sanitize = FALSE, overwrite = overwrite,
+                                   copyToJaspfiles = TRUE, pkgAnalyses = NULL),
+                 "test-other-A-B.R already belongs to A B.jasp", fixed = TRUE)
+    expect_identical(list.files(fixtures), "A B.jasp")
+    expect_identical(readLines(testFile), original)
+  }
+  expect_error(.processJaspFiles("a-b.jasp", module, "other", FALSE, TRUE, TRUE, NULL),
+               "test-other-A-B.R already belongs to A B.jasp", fixed = TRUE)
+  repeatImport <- .processJaspFiles(file.path(fixtures, "A B.jasp"), module, "other", TRUE, FALSE, TRUE, NULL)
+  expect_identical(repeatImport$skipped, testFile)
+})
+
 test_that("skipping generation leaves an existing imported example intact", {
   module <- withr::local_tempdir()
   testDir <- file.path(module, "tests", "testthat")

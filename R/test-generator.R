@@ -293,6 +293,20 @@ exampleTestFilename <- function(baseName, sourceFolder, sanitize) {
   paste0("test-", sourceFolder, "-", baseName, ".R")
 }
 
+generatedExampleMarker <- "# This test file was auto-generated from a JASP example file."
+
+# The generated context retains the original name even when the test filename
+# was sanitized on a previous run. Read it without evaluating the test.
+generatedExampleName <- function(path) {
+  header <- readLines(path, n = 3L, warn = FALSE, encoding = "UTF-8")
+  if (!identical(header[3L], generatedExampleMarker))
+    return(NULL)
+  title <- parse(text = header[1L], keep.source = FALSE)[[1L]]
+  if (is.call(title) && identical(title[[1L]], quote(context)) && length(title) == 2L &&
+      is.character(title[[2L]]))
+    return(paste0(sub("^[^:]+: ", "", title[[2L]]), ".jasp"))
+}
+
 # Process a vector of JASP files: call makeTestsFromSingleJASPFile on each,
 # collect created/skipped/copied paths, and report per-file progress.
 # Returns a list with components $created, $skipped, $copied.
@@ -314,6 +328,16 @@ exampleTestFilename <- function(baseName, sourceFolder, sanitize) {
     conflict <- keys == keys[dup[1L]]
     stop("Examples ", paste(inputs[conflict], collapse = ", "), " generate conflicting test names: ",
          paste(unique(filenames[conflict]), collapse = ", "), ". Rename the inputs.", call. = FALSE)
+  }
+
+  testDir <- file.path(module.dir, "tests", "testthat")
+  tests <- list.files(testDir, pattern = "^test-.*[.]R$", ignore.case = TRUE)
+  targets <- match(tolower(tests), keys[seq_along(batch)])
+  for (j in which(!is.na(targets))) {
+    i <- targets[j]
+    owner <- generatedExampleName(file.path(testDir, tests[j]))
+    if (!is.null(owner) && owner != batch[i])
+      stop(tests[j], " already belongs to ", owner, ". Rename ", batch[i], ".", call. = FALSE)
   }
 
   createdFiles <- character(0)
@@ -658,7 +682,7 @@ generateExampleTestFileContent <- function(baseName, sourceFolder, testBlocks) {
   lines <- c(lines, "")
 
   # Helper comment
-  lines <- c(lines, "# This test file was auto-generated from a JASP example file.")
+  lines <- c(lines, generatedExampleMarker)
   if (sourceFolder == "library") {
     lines <- c(lines, "# The JASP file is stored in inst/examples/.")
   } else {
