@@ -168,6 +168,17 @@ and its entry in the JSON test log.
 
 #### Writing and migrating tests
 
+Use the filename and exact source to select a module example.
+
+```r
+jaspFile <- jaspTools::examplePath("Leukemia.jasp", source = "library")
+```
+
+In a module checkout, `"library"` selects `inst/examples/`. Installed modules
+use `examples/`. Use `"verified"` or `"other"` for fixtures in the corresponding
+`tests/testthat/jaspfiles/` subdirectory. A missing file raises an error even
+when another source contains a file of the same name.
+
 `makeTestsFromExamples()` generates expectations from a fresh analysis run and
 writes table and HTML references under `tests/testthat/_snaps/<test-file>/`.
 Commit the generated R file and reviewed references together. Regenerating a

@@ -90,7 +90,7 @@ snapshotMigrationSource <- function(path) {
     if (!is.symbol(fun)) return(FALSE)
     name <- as.character(fun)
     allowed <- c("<-", "=", "$", "[[", "(", "+", "-", "*", "/", ":", "c", "list", "data.frame",
-                 "set.seed", "analysisOptions", "runAnalysis", "runAnalysisFromJaspFile")
+                 "set.seed", "examplePath", "analysisOptions", "runAnalysis", "runAnalysisFromJaspFile")
     if (!name %in% allowed && !grepl("^init[A-Za-z0-9]*Options$", name)) return(FALSE)
     all(vapply(as.list(x)[-1L], ordinarySetup, logical(1), alias = alias, generated = generated))
   }

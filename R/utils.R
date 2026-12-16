@@ -74,11 +74,8 @@ getModulePathFromRFunction <- function(funName) {
 }
 
 isBinaryPackage <- function(modulePath) {
-  # check if a JASP module is a binary package. The main difference is that in an installed binary package module/inst/* is moved to module/*
-
-  dir.exists(file.path(modulePath, "qml")) &&
-    dir.exists(file.path(modulePath, "Meta")) &&
-    length(list.files(file.path(modulePath, "R"))) == 3L
+  # R writes this metadata at installation. The number of files in R/ varies.
+  file.exists(file.path(modulePath, "Meta", "package.rds"))
 }
 
 rFunctionExistsInModule <- function(funName, modulePath) {
@@ -135,6 +132,7 @@ getModuleName <- function(moduleRoot) {
 }
 
 getValidModuleRoot <- function(path) {
+  path <- normalizePath(path, winslash = "/", mustWork = FALSE)
   while (!hasJaspModuleRequisites(path)) {
     parentDir <- dirname(path)
     if (identical(parentDir, dirname(parentDir))) # we're at the root of the filesystem
@@ -149,7 +147,7 @@ moduleRequisites <- function(sep = .Platform$file.sep) {
 }
 
 binaryModuleRequisites <- function() {
-  return(c("NAMESPACE", "DESCRIPTION", "Description.qml", "qml", "Meta"))
+  return(c("NAMESPACE", "DESCRIPTION", "Description.qml", "qml", "Meta/package.rds"))
 }
 
 hasJaspModuleRequisites <- function(path) {

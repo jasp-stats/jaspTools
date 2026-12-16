@@ -1,5 +1,12 @@
 # Development version
 
+* Generated tests now call `examplePath(filename, source)` with an explicit
+  source of `"library"`, `"verified"` or `"other"`. Existing tests can use
+  the same call without regenerating their expected results.
+* `makeTestsFromExamples()` requires exact source names and protects existing
+  imported fixtures when `overwrite = FALSE`. It also stops if two inputs
+  in the same source would generate the same test filename.
+* `analysisOptions()` reports a missing `.jasp` file directly.
 * `migrateSnapshotTests()` previews existing inline table tests across modules
   and converts supported comparisons after checking the original expectation
   and rerunning the rewritten file against its full-precision references.

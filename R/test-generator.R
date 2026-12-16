@@ -17,7 +17,7 @@
 #' @param sanitize Logical. If TRUE, sanitizes test filenames by replacing non-word characters
 #'   with hyphens. If FALSE (default), preserves original spacing and characters in filenames.
 #' @param overwrite Logical. If TRUE, overwrites existing test files. If FALSE (default),
-#'   skips files that already exist.
+#'   skips existing tests and refuses to replace a different imported fixture.
 #'
 #' @details
 #' This function processes the JASP example files of a module and generates corresponding
@@ -29,9 +29,7 @@
 #' The \code{"library"} source is the module's Data Library examples in \code{inst/examples/};
 #' the \code{"verified"} and \code{"other"} sources are the files in
 #' \code{tests/testthat/jaspfiles/verified/} and \code{tests/testthat/jaspfiles/other/}.
-#' A generated library test looks the file up in \code{inst/examples/} of the module
-#' checkout, and otherwise in \code{examples/} of the installed module (as when
-#' \code{covr} runs the tests).
+#' Generated tests use \code{\link{examplePath}} with the exact source name.
 #'
 #' If a JASP file contains multiple analyses, they are included as separate \code{test_that()}
 #' blocks within the same test file.
@@ -79,7 +77,12 @@
 #' @export makeTestsFromExamples
 makeTestsFromExamples <- function(path, module.dir, source, sanitize = FALSE,
                                   overwrite = FALSE) {
-  validSources <- c("library", "verified", "other")
+  if (missing(path)) {
+    if (missing(source))
+      source <- if (overwrite) c("library", "other") else exampleSources
+    checkExampleSources(source)
+    source <- unique(source)
+  }
 
   # Determine module directory
   if (missing(module.dir)) {
@@ -118,12 +121,6 @@ makeTestsFromExamples <- function(path, module.dir, source, sanitize = FALSE,
       cli::cli_abort("No {.file .jasp} files found in directory: {.path {path}}")
     }
 
-    # Ensure destination directory exists
-    otherDir <- file.path(module.dir, "tests", "testthat", "jaspfiles", "other")
-    if (!dir.exists(otherDir)) {
-      dir.create(otherDir, recursive = TRUE)
-    }
-
     cli::cli_h2("Copying JASP files to {.path tests/testthat/jaspfiles/other/} and generating tests")
 
     result <- .processJaspFiles(jaspFiles,
@@ -138,17 +135,6 @@ makeTestsFromExamples <- function(path, module.dir, source, sanitize = FALSE,
     .printTestGenerationSummary(result$created, result$skipped, result$copied, "other")
     return(invisible(result$created))
   }
-
-  # No path provided: process the module's example sources
-  if (missing(source)) {
-    if (overwrite) {
-      source <- c("library", "other")
-    } else {
-      source <- validSources
-    }
-  }
-
-  source <- match.arg(source, validSources, several.ok = TRUE)
 
   # Warn if overwriting verified tests
   if (overwrite && "verified" %in% source) {
@@ -170,7 +156,7 @@ makeTestsFromExamples <- function(path, module.dir, source, sanitize = FALSE,
   skippedFiles <- character(0)
 
   for (src in source) {
-    srcDir <- file.path(module.dir, exampleSourceDir(src))
+    srcDir <- exampleSourceDir(src, module.dir)
 
     if (!dir.exists(srcDir)) {
       cli::cli_alert_info("Source folder does not exist, skipping: {.path {srcDir}}")
@@ -201,13 +187,74 @@ makeTestsFromExamples <- function(path, module.dir, source, sanitize = FALSE,
   invisible(createdFiles)
 }
 
-# The folder of the module with the JASP files of an example source: the Data Library examples
-# of the module for "library", tests/testthat/jaspfiles/<source> for the others.
-exampleSourceDir <- function(source) {
-  if (source == "library")
-    return(file.path("inst", "examples"))
+exampleSources <- c("library", "verified", "other")
 
-  file.path("tests", "testthat", "jaspfiles", source)
+checkExampleSources <- function(source) {
+  if (!is.character(source) || !length(source) || !all(source %in% exampleSources))
+    stop("Use exact example source names: ", paste(exampleSources, collapse = ", "), ".", call. = FALSE)
+}
+
+# Generation targets a specific module. Tests may run from a separate copy of
+# tests/testthat, so only Data Library examples depend on the installed package.
+exampleSourceDir <- function(source, module.dir = NULL) {
+  if (missing(source) || length(source) != 1L)
+    stop("Specify one example source: library, verified or other.", call. = FALSE)
+  checkExampleSources(source)
+  if (is.null(module.dir)) {
+    if (source != "library" && testthat::is_testing())
+      return(testthat::test_path("jaspfiles", source))
+
+    # A detached test directory can be inside an unrelated checkout.
+    package <- testthat::testing_package()
+    if (nzchar(package)) {
+      # pkgload's system.file() can return the inst/ directory for a source package.
+      module.dir <- base::find.package(package, quiet = TRUE)
+      if (!length(module.dir))
+        stop("Cannot locate the package under test: ", package, call. = FALSE)
+    } else {
+      module.dir <- getValidModuleRoot(getwd())
+      if (is.null(module.dir))
+        stop("Cannot identify the module. Run from its checkout or its tests.", call. = FALSE)
+    }
+  }
+
+  if (source != "library")
+    return(file.path(module.dir, "tests", "testthat", "jaspfiles", source))
+
+  # Choose the layout before checking the file to avoid using stale copies.
+  if (isBinaryPackage(module.dir))
+    return(file.path(module.dir, "examples"))
+  file.path(module.dir, "inst", "examples")
+}
+
+#' Find an example in the module under test
+#'
+#' Run from the module root or its tests. The Data Library is in
+#' \code{inst/examples/} in a checkout and \code{examples/} after installation.
+#' Verified and other fixtures are in \code{jaspfiles/verified/} and
+#' \code{jaspfiles/other/} relative to the testthat directory. Only the requested
+#' source is searched, even when another source contains a file of the same name.
+#'
+#' @param filename Name of the example file, including its extension.
+#' @param source One exact source name: \code{"library"}, \code{"verified"} or \code{"other"}.
+#' @return The absolute path to the example. A missing file raises an error.
+#' @examples
+#' \dontrun{
+#' # From the jaspSurvival checkout or its tests
+#' jaspFile <- examplePath("Leukemia.jasp", source = "library")
+#' examplePath("vassiliou2003-1.jasp", source = "verified")
+#' examplePath("flexsurv-lung.jasp", source = "other")
+#' }
+#' @export
+examplePath <- function(filename, source) {
+  if (missing(filename) || !is.character(filename) || length(filename) != 1L || is.na(filename) ||
+      !nzchar(filename) || grepl("[/\\\\]", filename) || filename %in% c(".", ".."))
+    stop("Supply a single example filename without a directory.", call. = FALSE)
+
+  path <- file.path(exampleSourceDir(source), filename)
+  if (!file.exists(path) || dir.exists(path))
+    stop("Example not found in source '", source, "': ", path, call. = FALSE)
+  normalizePath(path, winslash = "/", mustWork = TRUE)
 }
 
 .printTestGenerationSummary <- function(createdFiles, skippedFiles, copiedFiles, sources) {
@@ -217,7 +264,7 @@ exampleSourceDir <- function(source) {
     cli::cli_h3("Summary")
     bullets <- character(0)
     if (length(copiedFiles) > 0) {
-      paths <- paste0("tests/testthat/jaspfiles/", sources, "/")
+      paths <- unique(dirname(copiedFiles))
       bullets <- c(bullets, stats::setNames(
         paste0("Copied ", length(copiedFiles), " JASP file(s) to {.path ", paths, "}."),
         "v"
@@ -240,11 +287,35 @@ exampleSourceDir <- function(source) {
   }
 }
 
+exampleTestFilename <- function(baseName, sourceFolder, sanitize) {
+  if (sanitize)
+    baseName <- gsub("^-+|-+$", "", gsub("\\W+", "-", baseName))
+  paste0("test-", sourceFolder, "-", baseName, ".R")
+}
+
 # Process a vector of JASP files: call makeTestsFromSingleJASPFile on each,
 # collect created/skipped/copied paths, and report per-file progress.
 # Returns a list with components $created, $skipped, $copied.
 .processJaspFiles <- function(jaspFiles, module.dir, sourceFolder, sanitize,
                               overwrite, copyToJaspfiles, pkgAnalyses) {
+  # Include existing fixtures during imports. A repeat import of the same name is fine.
+  batch <- basename(jaspFiles)
+  inputs <- batch
+  if (copyToJaspfiles) {
+    existing <- list.files(exampleSourceDir(sourceFolder, module.dir), pattern = "\\.jasp$")
+    inputs <- c(batch, setdiff(existing, batch))
+  }
+  # Tests and snapshots must be portable to case-insensitive filesystems.
+  # Only block collisions that involve a file in this batch.
+  filenames <- exampleTestFilename(tools::file_path_sans_ext(inputs), sourceFolder, sanitize)
+  keys <- tolower(filenames)
+  dup <- which(duplicated(keys, fromLast = TRUE)[seq_along(batch)])
+  if (length(dup)) {
+    conflict <- keys == keys[dup[1L]]
+    stop("Examples ", paste(inputs[conflict], collapse = ", "), " generate conflicting test names: ",
+         paste(unique(filenames[conflict]), collapse = ", "), ". Rename the inputs.", call. = FALSE)
+  }
+
   createdFiles <- character(0)
   skippedFiles <- character(0)
   copiedFiles  <- character(0)
@@ -287,6 +358,13 @@ exampleSourceDir <- function(source) {
 }
 
 
+checkFixtureImport <- function(jaspFile, copiedTo, existing = snapshotFileHash(copiedTo)) {
+  if (!file.exists(jaspFile) || dir.exists(jaspFile))
+    stop("JASP file not found: ", jaspFile, call. = FALSE)
+  if (!is.null(existing) && !is.na(existing) && !identical(existing, snapshotFileHash(jaspFile)))
+    stop("A different example already exists at ", copiedTo, ". Use overwrite = TRUE to replace it.", call. = FALSE)
+}
+
 #' Create a test file from a single JASP file
 #'
 #' Internal function that processes a single JASP file and generates a test file.
@@ -310,17 +388,11 @@ makeTestsFromSingleJASPFile <- function(jaspFile, module.dir, sourceFolder,
                                         sanitize = FALSE, overwrite = FALSE,
                                         copyToJaspfiles = FALSE,
                                         pkgAnalyses = NULL) {
-  # The analyses of the file and the results JASP saved for them
-  analyses <- jaspSyntax::readAnalysisResultsFromJaspFile(jaspFile)
+  if (copyToJaspfiles && sourceFolder == "library")
+    stop("Cannot import fixtures into the Data Library.", call. = FALSE)
 
   # Get the base name for the test file
   baseName <- tools::file_path_sans_ext(basename(jaspFile))
-  if (sanitize) {
-    sanitizedName <- gsub("\\W+", "-", baseName)
-    sanitizedName <- gsub("^-+|-+$", "", sanitizedName) # trim leading/trailing hyphens
-  } else {
-    sanitizedName <- baseName
-  }
 
   # Create tests/testthat directory if needed
   testDir <- file.path(module.dir, "tests", "testthat")
@@ -331,20 +403,25 @@ makeTestsFromSingleJASPFile <- function(jaspFile, module.dir, sourceFolder,
   }
 
   # Determine test file path using "test-{sourceFolder}-Name.R" format
-  testFileName <- paste0("test-", sourceFolder, "-", sanitizedName, ".R")
+  testFileName <- exampleTestFilename(baseName, sourceFolder, sanitize)
   testFilePath <- file.path(testDir, testFileName)
-  copiedTo <- if (copyToJaspfiles) file.path(testDir, "jaspfiles", sourceFolder, basename(jaspFile))
+  copiedTo <- if (copyToJaspfiles) file.path(exampleSourceDir(sourceFolder, module.dir), basename(jaspFile))
 
   # Check if file already exists
   originalTestHash <- snapshotFileHash(testFilePath)
   if (!is.null(originalTestHash) && !overwrite) {
     result <- testFilePath
     attr(result, "skipped") <- TRUE
-    if (copyToJaspfiles)
-      publishGeneratedTest(testFilePath, jaspFile, copiedTo)
-    attr(result, "copiedTo") <- copiedTo
+    if (copyToJaspfiles && !file.exists(copiedTo)) {
+      if (publishGeneratedTest(testFilePath, jaspFile, copiedTo, overwriteFixture = FALSE))
+        attr(result, "copiedTo") <- copiedTo
+    }
     return(result)
   }
+  if (!overwrite && copyToJaspfiles)
+    checkFixtureImport(jaspFile, copiedTo)
+
+  analyses <- jaspSyntax::readAnalysisResultsFromJaspFile(jaspFile)
   previous <- if (!is.null(originalTestHash))
     generatedSnapshotCalls(parse(testFilePath, keep.source = FALSE), regenerating = testFileName)
 
@@ -416,8 +493,7 @@ makeTestsFromSingleJASPFile <- function(jaspFile, module.dir, sourceFolder,
   }
 
   # Generate the test file content
-  testContent <- generateExampleTestFileContent(baseName, sourceFolder, testBlocks,
-                                               package = getModuleName(module.dir))
+  testContent <- generateExampleTestFileContent(baseName, sourceFolder, testBlocks)
 
   if (NROW(previous) > 0L) {
     current <- generatedSnapshotCalls(parse(text = testContent, keep.source = FALSE))
@@ -428,8 +504,10 @@ makeTestsFromSingleJASPFile <- function(jaspFile, module.dir, sourceFolder,
            "if you intend to retire them, then run generation again.", call. = FALSE)
   }
 
-  publishGeneratedTest(testFilePath, jaspFile, copiedTo, testContent, snapshots, originalTestHash)
-  attr(testFilePath, "copiedTo") <- copiedTo
+  copied <- publishGeneratedTest(testFilePath, jaspFile, copiedTo, testContent, snapshots, originalTestHash,
+                                 overwriteFixture = overwrite)
+  if (copied)
+    attr(testFilePath, "copiedTo") <- copiedTo
 
   return(testFilePath)
 }
@@ -437,7 +515,7 @@ makeTestsFromSingleJASPFile <- function(jaspFile, module.dir, sourceFolder,
 # Stage a whole generated test against copies of its reviewed files, then publish
 # the fixture, test, references and candidate replacements or deletions together.
 publishGeneratedTest <- function(testFile, jaspFile, copiedTo, content = NULL, snapshots = list(),
-                                 originalTestHash = snapshotFileHash(testFile)) {
+                                 originalTestHash = snapshotFileHash(testFile), overwriteFixture = TRUE) {
   root <- normalizePath(dirname(testFile), winslash = "/", mustWork = TRUE)
   testFile <- file.path(root, basename(testFile))
   copyExample <- !is.null(copiedTo) &&
@@ -450,8 +528,10 @@ publishGeneratedTest <- function(testFile, jaspFile, copiedTo, content = NULL, s
   refs <- file.path(root, "_snaps", context, files)
   snapshotFiles <- c(refs, snapshotCandidatePath(refs))
   destinations <- c(snapshotFiles, if (copyExample) copiedTo, if (!is.null(content)) testFile)
-  if (!length(destinations)) return(invisible(NULL))
+  if (!length(destinations)) return(invisible(FALSE))
   before <- snapshotDecisionHashes(root, destinations)
+  if (copyExample && !overwriteFixture)
+    checkFixtureImport(jaspFile, copiedTo, before[[copiedTo]])
   if (!is.null(content)) {
     expected <- if (is.null(originalTestHash)) NA_character_ else originalTestHash
     if (!identical(before[[testFile]], expected))
@@ -489,8 +569,9 @@ publishGeneratedTest <- function(testFile, jaspFile, copiedTo, content = NULL, s
   }
   final <- list(list(id = basename(testFile), paths = destinations, hashes = stats::setNames(after, destinations)))
   commitSnapshotDecisions(root, changes, final)
-  if (copyExample) cli::cli_alert_success("Copied to: {.file {copiedTo}}")
-  invisible(NULL)
+  copied <- copyExample && !identical(before[[copiedTo]], after[[match(copiedTo, destinations)]])
+  if (copied) cli::cli_alert_success("Copied to: {.file {copiedTo}}")
+  invisible(copied)
 }
 
 # Inspect generated R code without evaluating a module's test file or its settings.
@@ -564,11 +645,10 @@ generatedSnapshotCalls <- function(code, regenerating = NULL) {
 #' @param sourceFolder String indicating the source folder: \code{"library"},
 #'   \code{"verified"}, or \code{"other"}.
 #' @param testBlocks List of test block strings.
-#' @param package Name of the module package, used to find installed library examples.
 #'
 #' @return Character string with complete test file content.
 #' @keywords internal
-generateExampleTestFileContent <- function(baseName, sourceFolder, testBlocks, package) {
+generateExampleTestFileContent <- function(baseName, sourceFolder, testBlocks) {
   lines <- character(0)
 
   # Header
@@ -580,18 +660,7 @@ generateExampleTestFileContent <- function(baseName, sourceFolder, testBlocks, p
   # Helper comment
   lines <- c(lines, "# This test file was auto-generated from a JASP example file.")
   if (sourceFolder == "library") {
-    # covr runs the tests of the installed module, where inst/examples/ is examples/
-    lines <- c(lines,
-      "# The JASP file is stored in inst/examples/.",
-      "",
-      "libraryExamplePath <- function(filename) {",
-      '  path <- testthat::test_path("..", "..", "inst", "examples", filename)',
-      "  if (file.exists(path))",
-      "    return(path)",
-      "",
-      paste0('  system.file("examples", filename, package = ', encodeString(package, quote = '"'), ", mustWork = TRUE)"),
-      "}"
-    )
+    lines <- c(lines, "# The JASP file is stored in inst/examples/.")
   } else {
     lines <- c(lines, paste0("# The JASP file is stored in tests/testthat/jaspfiles/", sourceFolder, "/."))
   }
@@ -647,11 +716,8 @@ generatedTestDescription <- function(analysisName, analysisIndex, totalAnalyses,
 # (the call of its R wrapper) on the data of the file, or without `syntax` the analysis as the file saved it.
 runFromJaspFileLines <- function(sourceFolder, jaspFileName, analysisIndex, syntax = NULL) {
   filename <- encodeString(jaspFileName, quote = '"')
-  if (sourceFolder == "library") {
-    jaspFileLine <- paste0("  jaspFile <- libraryExamplePath(", filename, ")")
-  } else {
-    jaspFileLine <- paste0('  jaspFile <- testthat::test_path("jaspfiles", "', sourceFolder, '", ', filename, ")")
-  }
+  jaspFileLine <- paste0("  jaspFile <- jaspTools::examplePath(", filename, ", source = ",
+                         encodeString(sourceFolder, quote = '"'), ")")
 
   if (is.null(syntax))
     return(c(

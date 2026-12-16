@@ -79,6 +79,11 @@ test_that("final private row aliases fold after analysis setup and remain availa
   plan <- planMigrationText(c(setup, checks))
   expect_identical(plan$sites$status, "ready")
   expect_true('  resultTable <- results$results$ttest' %in% plan$text)
+  for (lookup in c("examplePath", "jaspTools::examplePath")) {
+    path <- paste0('  jaspFile <- ', lookup, '("example.jasp", source = "other")')
+    replay <- planMigrationText(c(setup[1], path, setup[-1], checks))
+    expect_true('  resultTable <- results$results$ttest' %in% replay$text)
+  }
   expect_false(any(grepl("snapshotTableNode", plan$text, fixed = TRUE)))
   for (read in c('  opts$previous <- resultTable', '  withr::defer(check(get("resultTable")))')) {
     plan <- planMigrationText(c(setup, read, checks))
@@ -109,6 +114,9 @@ test_that("generated table checks reuse their local variable across tables and p
   expect_true(all(fixture[8:10] %in% plan$text))
   expect_true(all(trimws(fixture[c(7L, 12L)]) %in% trimws(plan$capture)))
   expect_true('  table <- (snapshotTableNode <- results$first)$data' %in% plan$capture)
+  explicit <- fixture
+  explicit[3] <- '  jaspFile <- jaspTools::examplePath("example.jasp", source = "other")'
+  expect_false(any(grepl("snapshotTableNode", planMigrationText(explicit)$text, fixed = TRUE)))
 
   custom <- list(append(fixture, '  expect_identical(table, list(1))', after = 7L),
                  append(fixture, '  withr::defer(check(get("table")))', after = 5L),

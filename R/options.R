@@ -65,7 +65,9 @@ analysisOptions <- function(source) {
   normalizedSource <- normalizePath(source, winslash = "/", mustWork = FALSE)
 
   # First check if it's a .jasp file path (before JSON check, since Windows paths contain ':')
-  if (grepl("\\.jasp$", normalizedSource, ignore.case = TRUE) && file.exists(normalizedSource)) {
+  if (grepl("\\.jasp$", normalizedSource, ignore.case = TRUE)) {
+    if (!file.exists(normalizedSource) || dir.exists(normalizedSource))
+      stop("JASP file not found: ", source, call. = FALSE)
     options <- analysisOptionsFromJASPFile(normalizedSource)
   } else if (grepl("[{}\":]", source)) { # json string
     if (!grepl("^\\{.*\\}$", source))
@@ -75,10 +77,7 @@ analysisOptions <- function(source) {
 
     options <- analysisOptionsFromJSONString(source)
   } else if (file.exists(source)) { # other file types
-    if (!endsWith(source, ".jasp"))
-      stop("The file you provided exists, but it is not a .jasp file")
-
-    options <- analysisOptionsFromJASPFile(source)
+    stop("The file you provided exists, but it is not a .jasp file")
   } else { # analysis name
     options <- analysisOptionsFromQMLFile(source)
   }

@@ -28,7 +28,7 @@
 #' @examples
 #' \dontrun{
 #' set.seed(1)
-#' results <- runAnalysisFromJaspFile("tests/testthat/jaspfiles/library/Precognition.jasp", 2)
+#' results <- runAnalysisFromJaspFile(examplePath("Precognition.jasp", source = "library"), 2)
 #' results[["results"]][["estimates"]]
 #' }
 #' @export
@@ -110,7 +110,7 @@ selectJaspFileAnalysis <- function(records, analysis) {
 #'
 #' @examples
 #' \dontrun{
-#' jaspFile <- "tests/testthat/jaspfiles/library/Precognition.jasp"
+#' jaspFile <- examplePath("Precognition.jasp", source = "library")
 #' results  <- runAnalysisFromJaspFile(jaspFile, 2)
 #' expect_equal_jasp_file(results, jaspFile, 2)
 #' }

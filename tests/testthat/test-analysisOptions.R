@@ -1,5 +1,13 @@
 context("analysisOptions")
 
+test_that("a missing .jasp path is not interpreted as an analysis name or JSON", {
+  directory <- file.path(withr::local_tempdir(), "directory.jasp")
+  dir.create(directory)
+  expect_error(analysisOptions(directory), "JASP file not found")
+  for (path in c("../../inst/examples/missing.jasp", "C:/missing/example.JASP"))
+    expect_error(analysisOptions(path), paste0("JASP file not found: ", path), fixed = TRUE)
+})
+
 test_that("analysisOptions gives the options of a .jasp file as JASP saved them", {
   # The QML form reads a variables option with its types inside it: {value, types} (and optionKey for rows),
   # also inside the rows of a list. jaspTools does not split them into `x` and `x.types`.

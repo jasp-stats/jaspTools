@@ -46,46 +46,183 @@ test_that("a generated test runs the R syntax of the analysis, or the analysis o
   syntax <- 'jaspTTests::TTestOneSample(\n          data = NULL,\n          version = "0.96.5",\n          dependent = ~ Weight)'
 
   lines <- runFromJaspFileLines("library", "Weight Gain.jasp", 2, syntax)
-  expect_identical(lines[[2]], '  jaspFile <- libraryExamplePath("Weight Gain.jasp")')
+  expect_identical(lines[[2]], '  jaspFile <- jaspTools::examplePath("Weight Gain.jasp", source = "library")')
   expect_identical(lines[[4]], paste0("  results <- jaspTools::runAnalysisSyntax(jaspFile = jaspFile, ", syntax, ")"))
   expect_length(parse(text = lines), 3L)
 
   lines <- runFromJaspFileLines("other", "Weight Gain.jasp", 2)
-  expect_identical(lines[[2]], '  jaspFile <- testthat::test_path("jaspfiles", "other", "Weight Gain.jasp")')
+  expect_identical(lines[[2]], '  jaspFile <- jaspTools::examplePath("Weight Gain.jasp", source = "other")')
   expect_identical(lines[[4]], "  results <- jaspTools::runAnalysisFromJaspFile(jaspFile, 2)")
 })
 
-test_that("generated library tests look for examples in inst/examples of the checkout, then in the installed module", {
-  modulePath <- withr::local_tempdir()
-  testDir <- file.path(modulePath, "tests", "testthat")
-  dir.create(testDir, recursive = TRUE)
-  withr::local_dir(testDir)
+test_that("generated tests share one resolver for both ways of running an analysis", {
+  lines <- runFromJaspFileLines("library", "Weight Gain.jasp", 1)
+  code <- generateExampleTestFileContent("Weight Gain", "library", list(lines))
+  expect_match(code, 'jaspTools::examplePath("Weight Gain.jasp", source = "library")', fixed = TRUE)
+  expect_false(grepl("function\\(|system.file\\(", code))
+  expect_identical(runFromJaspFileLines("verified", "Weight Gain.jasp", 1)[[2]],
+                   '  jaspFile <- jaspTools::examplePath("Weight Gain.jasp", source = "verified")')
+})
 
+test_that("the checkout and installed module each use their own Data Library", {
+  withr::local_envvar(TESTTHAT_PKG = "")
   filename <- "Weight Gain.jasp"
-  installedExample <- file.path(modulePath, "installed", "examples", filename)
-  generated <- new.env(parent = baseenv())
-  generated$context <- identity
-  generated$system.file <- function(..., package, mustWork) {
-    expect_identical(c(...), c("examples", filename))
-    expect_identical(package, "jaspTTests")
-    expect_true(mustWork)
-    installedExample
+  for (installed in c(FALSE, TRUE)) {
+    module <- withr::local_tempdir()
+    testDir <- file.path(module, "tests", "testthat")
+    dir.create(testDir, recursive = TRUE)
+    if (installed) {
+      dir.create(file.path(module, "Meta"))
+      dir.create(file.path(module, "qml"))
+      file.create(file.path(module, "Meta", "package.rds"))
+      examples <- file.path(module, "examples")
+      other <- file.path(module, "inst", "examples")
+      file.create(file.path(module, "Description.qml"))
+    } else {
+      dir.create(file.path(module, "inst"))
+      examples <- file.path(module, "inst", "examples")
+      other <- file.path(module, "examples")
+      file.create(file.path(module, "inst", "Description.qml"))
+    }
+    file.create(file.path(module, c("NAMESPACE", "DESCRIPTION")))
+    dir.create(other, recursive = TRUE)
+    file.create(file.path(other, filename))
+    withr::local_dir(module)
+    expect_error(examplePath(filename, source = "library"), "not found in source 'library'")
+    dir.create(examples)
+    file.create(file.path(examples, filename))
+    expected <- normalizePath(file.path(examples, filename))
+    expect_identical(normalizePath(examplePath(filename, source = "library")), expected)
+    withr::with_dir(testDir, {
+      for (src in c("verified", "other")) {
+        dir.create(file.path("jaspfiles", src), recursive = TRUE)
+        writeLines(src, file.path("jaspfiles", src, filename))
+      }
+      for (src in exampleSources) {
+        line <- runFromJaspFileLines(src, filename, 1)[[2]]
+        eval(parse(text = line))
+        expect_identical(normalizePath(jaspFile), normalizePath(file.path(exampleSourceDir(src, module), filename)))
+      }
+      expect_identical(readLines(examplePath(filename, source = "verified")), "verified")
+      expect_identical(readLines(examplePath(filename, source = "other")), "other")
+      withr::with_envvar(c(TESTTHAT = "false"), {
+        expect_identical(readLines(examplePath(filename, source = "verified")), "verified")
+        expect_identical(readLines(examplePath(filename, source = "other")), "other")
+      })
+      file.create(file.path("jaspfiles", "other", "only.jasp"))
+      expect_error(examplePath("only.jasp", source = "verified"), "not found in source 'verified'")
+    })
+    withr::with_envvar(c(TESTTHAT = "false"), {
+      for (src in exampleSources)
+        expect_identical(normalizePath(examplePath(filename, src)), normalizePath(file.path(exampleSourceDir(src, module), filename)))
+    })
   }
-  text <- generateExampleTestFileContent("Weight Gain", "library", list(), "jaspTTests")
-  eval(parse(text = text), generated)
-  expect_identical(generated$libraryExamplePath(filename), installedExample)
+})
 
-  # Only inst/examples/ of the checkout counts: the old locations are not looked at
-  for (oldLocation in c("tests/testthat/jaspfiles/library", "examples")) {
-    dir.create(file.path(modulePath, oldLocation), recursive = TRUE)
-    file.create(file.path(modulePath, oldLocation, filename))
+test_that("a development package resolves examples from the root loaded by pkgload", {
+  module <- withr::local_tempdir()
+  dir.create(file.path(module, "inst", "examples"), recursive = TRUE)
+  dir.create(file.path(module, "R"))
+  file.create(file.path(module, c("NAMESPACE", "inst/Description.qml")))
+  writeLines(c("Package: jaspToolsPathProbe", "Version: 1.0", "Title: Example", "Description: Example.", "License: MIT"),
+             file.path(module, "DESCRIPTION"))
+  writeLines("checkout", file.path(module, "inst", "examples", "same.jasp"))
+  pkgload::load_all(module, attach = FALSE, quiet = TRUE)
+  withr::defer(pkgload::unload("jaspToolsPathProbe", quiet = TRUE))
+  withr::local_envvar(TESTTHAT_PKG = "jaspToolsPathProbe")
+  expect_identical(readLines(examplePath("same.jasp", source = "library")), "checkout")
+})
+
+test_that("a detached test uses its own package even inside another module", {
+  module <- withr::local_tempdir()
+  dir.create(file.path(module, "inst", "examples"), recursive = TRUE)
+  file.create(file.path(module, c("NAMESPACE", "DESCRIPTION", "inst/Description.qml")))
+  writeLines("wrong", file.path(module, "inst", "examples", "same.jasp"))
+  detached <- file.path(module, "probe.Rcheck", "tests", "testthat")
+  dir.create(detached, recursive = TRUE)
+  withr::local_dir(module)
+  expect_identical(getValidModuleRoot("probe.Rcheck/tests/testthat"), normalizePath(getwd(), winslash = "/"))
+  withr::local_dir(detached)
+  withr::local_envvar(TESTTHAT_PKG = "probe")
+  lib <- withr::local_tempdir()
+  installed <- file.path(lib, "probe")
+  dir.create(file.path(installed, "Meta"), recursive = TRUE)
+  saveRDS(list(DESCRIPTION = c(Package = "probe", Version = "1.0")), file.path(installed, "Meta", "package.rds"))
+  writeLines(c("Package: probe", "Version: 1.0"), file.path(installed, "DESCRIPTION"))
+  dir.create(file.path(installed, "examples"))
+  writeLines("right", file.path(installed, "examples", "same.jasp"))
+  withr::local_libpaths(lib, action = "prefix")
+  expect_identical(readLines(examplePath("same.jasp", source = "library")), "right")
+  for (src in c("verified", "other")) {
+    dir.create(file.path("jaspfiles", src), recursive = TRUE)
+    writeLines(src, file.path("jaspfiles", src, "same.jasp"))
+    expect_identical(readLines(examplePath("same.jasp", src)), src)
   }
-  expect_identical(generated$libraryExamplePath(filename), installedExample)
+  withr::local_envvar(TESTTHAT_PKG = "jaspToolsMissingModule")
+  expect_error(examplePath("same.jasp", "library"), "Cannot locate the package under test: jaspToolsMissingModule")
+})
 
-  checkoutExample <- file.path(modulePath, "inst", "examples", filename)
-  dir.create(dirname(checkoutExample), recursive = TRUE)
-  file.create(checkoutExample)
-  expect_identical(normalizePath(generated$libraryExamplePath(filename)), normalizePath(checkoutExample))
+test_that("example names and sources are explicit and cannot change directories", {
+  expect_error(examplePath("x.jasp"), "Specify one")
+  expect_error(examplePath("x.jasp", c("verified", "other")), "Specify one")
+  for (source in list("lib", "Verified", "../other", NA_character_, 1))
+    expect_error(examplePath("x.jasp", source), "exact example source")
+  for (name in list("", NA_character_, "..", "../x.jasp", "a\\x.jasp", c("a", "b")))
+    expect_error(examplePath(name, "library"), "without a directory")
+  expect_error(makeTestsFromExamples(source = c("verified", "oops")), "exact example source")
+})
+
+test_that("a batch cannot collapse two examples into a single sanitized test", {
+  module <- withr::local_tempdir()
+  files <- c("A B.jasp", "A-B.jasp")
+  expect_error(.processJaspFiles(files, module, "other", sanitize = TRUE, overwrite = TRUE,
+                                 copyToJaspfiles = FALSE, pkgAnalyses = NULL),
+               "A B.jasp, A-B.jasp generate conflicting test names: test-other-A-B.R", fixed = TRUE)
+  expect_error(.processJaspFiles(c("A B.jasp", "a-b.jasp"), module, "other", TRUE, TRUE, FALSE, NULL),
+               "test-other-A-B.R, test-other-a-b.R", fixed = TRUE)
+  expect_length(list.files(module), 0L)
+  expect_identical(exampleTestFilename(c("A B", "A-B"), "other", FALSE),
+                   c("test-other-A B.R", "test-other-A-B.R"))
+})
+
+test_that("a single import cannot collide with an existing fixture after sanitization", {
+  module <- withr::local_tempdir()
+  dir <- exampleSourceDir("other", module)
+  dir.create(dir, recursive = TRUE)
+  writeLines("original", file.path(dir, "A B.jasp"))
+  testFile <- file.path(module, "tests", "testthat", "test-other-A-B.R")
+  writeLines("original test", testFile)
+  for (overwrite in c(FALSE, TRUE)) {
+    expect_error(.processJaspFiles("A-B.jasp", module, "other", sanitize = TRUE, overwrite = overwrite,
+                                   copyToJaspfiles = TRUE, pkgAnalyses = NULL),
+                 "A-B.jasp, A B.jasp generate conflicting test names", fixed = TRUE)
+  }
+  expect_identical(list.files(dir), "A B.jasp")
+  expect_identical(readLines(testFile), "original test")
+})
+
+test_that("skipping generation leaves an existing imported example intact", {
+  module <- withr::local_tempdir()
+  testDir <- file.path(module, "tests", "testthat")
+  copy <- file.path(testDir, "jaspfiles", "other", "case.jasp")
+  dir.create(dirname(copy), recursive = TRUE)
+  incoming <- file.path(module, "case.jasp")
+  writeLines("original", copy)
+  writeLines("new", incoming)
+  generate <- function() makeTestsFromSingleJASPFile(incoming, module, "other", sanitize = FALSE,
+                                                     overwrite = FALSE, copyToJaspfiles = TRUE)
+  expect_error(generate(), "different example")
+  expect_error(makeTestsFromSingleJASPFile(incoming, module, "library", copyToJaspfiles = TRUE),
+               "Cannot import fixtures into the Data Library")
+  expect_error(checkFixtureImport(file.path(module, "missing.jasp"), copy), "JASP file not found")
+  expect_false(publishGeneratedTest(file.path(testDir, "test-other-case.R"), copy, copy))
+  writeLines("old test", file.path(testDir, "test-other-case.R"))
+  result <- generate()
+  expect_true(attr(result, "skipped"))
+  expect_null(attr(result, "copiedTo"))
+  expect_identical(readLines(copy), "original")
+  expect_error(publishGeneratedTest(result, incoming, copy, overwriteFixture = FALSE), "different example")
+  expect_identical(readLines(copy), "original")
 })
 
 test_that("runAnalysisSyntax refuses what is not a call of an R wrapper", {

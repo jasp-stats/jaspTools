@@ -4,7 +4,7 @@
 \alias{generateExampleTestFileContent}
 \title{Generate test file content for source-based tests}
 \usage{
-generateExampleTestFileContent(baseName, sourceFolder, testBlocks, package)
+generateExampleTestFileContent(baseName, sourceFolder, testBlocks)
 }
 \arguments{
 \item{baseName}{Original JASP file name without extension.}
@@ -13,8 +13,6 @@ generateExampleTestFileContent(baseName, sourceFolder, testBlocks, package)
 \code{"verified"}, or \code{"other"}.}
 
 \item{testBlocks}{List of test block strings.}
-
-\item{package}{Name of the module package, used to find installed library examples.}
 }
 \value{
 Character string with complete test file content.

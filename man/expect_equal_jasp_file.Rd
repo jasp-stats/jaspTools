@@ -30,7 +30,7 @@ gives what the version of the module that saved the file gave.
 }
 \examples{
 \dontrun{
-jaspFile <- "tests/testthat/jaspfiles/library/Precognition.jasp"
+jaspFile <- examplePath("Precognition.jasp", source = "library")
 results  <- runAnalysisFromJaspFile(jaspFile, 2)
 expect_equal_jasp_file(results, jaspFile, 2)
 }
