@@ -32,7 +32,7 @@ when \code{overwrite = TRUE}. If \code{"verified"} is included and
 with hyphens. If FALSE (default), preserves original spacing and characters in filenames.}
 
 \item{overwrite}{Logical. If TRUE, overwrites existing test files. If FALSE (default),
-skips files that already exist.}
+skips existing tests and refuses to replace a different imported fixture.}
 }
 \value{
 Invisibly returns a character vector of created/processed test file paths.
@@ -50,9 +50,7 @@ is the original JASP filename without the .jasp extension.
 The \code{"library"} source is the module's Data Library examples in \code{inst/examples/};
 the \code{"verified"} and \code{"other"} sources are the files in
 \code{tests/testthat/jaspfiles/verified/} and \code{tests/testthat/jaspfiles/other/}.
-A generated library test looks the file up in \code{inst/examples/} of the module
-checkout, and otherwise in \code{examples/} of the installed module (as when
-\code{covr} runs the tests).
+Generated tests use \code{\link{examplePath}} with the exact source name.
 
 If a JASP file contains multiple analyses, they are included as separate \code{test_that()}
 blocks within the same test file.

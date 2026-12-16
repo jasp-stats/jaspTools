@@ -120,6 +120,7 @@ test_that("generated example tests check later plots after an earlier plot skips
     }
   )
   code <- generateExampleTestBlock("Example", 2, 2, "example.jasp", "other", result)
+  writeSnapshotText("fixture\n", file.path(testDir, "jaspfiles", "other", "example.jasp"))
   writeLines(code, file.path(testDir, "test-example.R"))
   replay <- as.data.frame(testthat::test_dir(testDir, reporter = "silent"))
   expect_identical(runs, 1L)
@@ -196,7 +197,8 @@ test_that("regeneration recognises literal snapshot names in previous tests", {
 
 test_that("example generation seeds from the rerun and stages changed snapshots", {
   moduleDir <- withr::local_tempdir()
-  jaspFile <- file.path(moduleDir, "Example File.jasp")
+  jaspFile <- file.path(moduleDir, "tests", "testthat", "jaspfiles", "other", "Example File.jasp")
+  writeSnapshotText("fixture\n", jaspFile)
   table <- function(x) list(title = "Results", schema = list(fields = list(list(name = "score"))),
                             data = list(list(score = x)))
   html <- function(x) list(rawtext = x, text = paste0("<p>", x, "</p>"))
@@ -306,6 +308,7 @@ test_that("a first failed replay leaves no table, HTML or plot artifacts", {
     addPreambleLines = function(...) 'results <- jaspTools::runAnalysisFromJaspFile("example.jasp", 1)'
   )
   example <- generateExampleTestBlock("Example", 1, 1, "example.jasp", "other", list(results = tree))
+  writeSnapshotText("fixture\n", file.path(testDir, "jaspfiles", "other", "example.jasp"))
   manual <- makeExpectations(getTests(tree), "Manual", list(), "example.csv")
   writeLines(example, file.path(testDir, "test-example.R"))
   writeLines(manual, file.path(testDir, "test-manual.R"))

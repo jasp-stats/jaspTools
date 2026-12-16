@@ -31,7 +31,7 @@
 #'     version = "0.96.5",
 #'     formula = ~ mean_NEO,
 #'     group = ~ Rotation),
-#'   jaspFile = "tests/testthat/jaspfiles/library/Kitchen Rolls.jasp")
+#'   jaspFile = examplePath("Kitchen Rolls.jasp", source = "library"))
 #'
 #' # the wrapper loads a data.frame given as its data
 #' results <- runAnalysisSyntax(jaspTTests::TTestOneSample(data = mtcars, dependent = ~ mpg))

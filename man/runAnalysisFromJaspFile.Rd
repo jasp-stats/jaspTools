@@ -43,7 +43,7 @@ results depend on random numbers.
 \examples{
 \dontrun{
 set.seed(1)
-results <- runAnalysisFromJaspFile("tests/testthat/jaspfiles/library/Precognition.jasp", 2)
+results <- runAnalysisFromJaspFile(examplePath("Precognition.jasp", source = "library"), 2)
 results[["results"]][["estimates"]]
 }
 }
