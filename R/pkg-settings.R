@@ -10,6 +10,8 @@
 #'
 #' @details \code{data.dirs}:
 #' The directories where datafiles can be found so they may be used by \code{runAnalysis}.
+#' A dataset given by name is first looked up in the Data Library examples of the modules of \code{module.dirs}
+#' (\code{inst/examples/} of the module, or \code{examples/} of the installed module), then in these directories.
 #'
 #' @details \code{html.dir}:
 #' The directory where the javascript, css and .html files can be found to create output identical to JASP. Used by \code{view}.
