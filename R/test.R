@@ -44,7 +44,8 @@ runTestsTravis <- function(modulePath) {
 #'   In mixed blocks, run the setup and plot checks and skip JASP table and HTML comparisons.
 #' @param includeAll Logical (default \code{TRUE}). When \code{TRUE}, also
 #'   includes auto-generated example test files (\code{test-library-*.R},
-#'   \code{test-verified-*.R}, \code{test-other-*.R}) that contain
+#'   \code{test-verified-*.R}, \code{test-other-*.R}) and regression test files
+#'   (\code{test-regression-*.R}) that contain
 #'   \code{runAnalysis("AnalysisName", ...)} calls. Set \code{includeAll = FALSE} to
 #'   restrict testing to the standard \code{test-AnalysisName.R} file only.
 #' @examples
@@ -220,17 +221,17 @@ getTestFilesMatchingName <- function(name, modulePath, includeAll = TRUE) {
   if (length(testFiles) == 0)
     stop("No files found to test.")
 
-  # Pass 1: match by file name (e.g., test-AnalysisName.R)
-  analysisNames <- gsub("^test-(verified-|library-|other-)?", "", testFiles)
+  # Pass 1: match by file name (e.g., test-AnalysisName.R or test-regression-AnalysisName.R)
+  analysisNames <- gsub("^test-(verified-|library-|other-|regression-)?", "", testFiles)
   analysisNames <- gsub("\\.[rR]$", "", analysisNames)
   matches <- which(tolower(basename(analysisNames)) == tolower(name))
   matchedFiles <- testFiles[matches]
 
-  # Pass 2: scan test-{library,verified,other}-* files for runAnalysis("name", ...) calls, or for the test_that()
+  # Pass 2: scan test-{library,verified,other,regression}-* files for runAnalysis("name", ...) calls, or for the test_that()
   # titles of the generated tests, which run the R syntax of the analysis ("name results match",
   # "name (analysis 2) runs without error")
   if (includeAll) {
-    sourceFiles <- testFiles[grepl("^test-(library|verified|other)-.*\\.[rR]$", testFiles)]
+    sourceFiles <- testFiles[grepl("^test-(library|verified|other|regression)-.*\\.[rR]$", testFiles)]
     sourceFiles <- setdiff(sourceFiles, matchedFiles)
     escapedName <- gsub("([][{}()+*^$|\\\\?.])", "\\\\\\1", name)
     pattern <- paste0('runAnalysis\\(\\s*["\']', escapedName, '["\']|',

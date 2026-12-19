@@ -14,7 +14,8 @@ In mixed blocks, run the setup and plot checks and skip JASP table and HTML comp
 
 \item{includeAll}{Logical (default \code{TRUE}). When \code{TRUE}, also
 includes auto-generated example test files (\code{test-library-*.R},
-\code{test-verified-*.R}, \code{test-other-*.R}) that contain
+\code{test-verified-*.R}, \code{test-other-*.R}) and regression test files
+(\code{test-regression-*.R}) that contain
 \code{runAnalysis("AnalysisName", ...)} calls. Set \code{includeAll = FALSE} to
 restrict testing to the standard \code{test-AnalysisName.R} file only.}
 }
