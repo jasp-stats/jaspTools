@@ -13,7 +13,7 @@ agentTestAnalysis(name, logFile = NULL, includeAll = TRUE)
 
 \item{includeAll}{Logical (default \code{TRUE}). When \code{TRUE}, also
 includes the example and regression test files that reference this analysis.
-Set \code{includeAll = FALSE} to restrict to the standard test file only.}
+Set \code{includeAll = FALSE} to restrict to files named for the analysis.}
 }
 \value{
 Invisibly returns a \code{jaspAgentTestResults} object. See \code{\link{agentTestAll}}

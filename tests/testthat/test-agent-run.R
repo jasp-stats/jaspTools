@@ -175,6 +175,17 @@ test_that("pinned environments can skip the update check", {
   expect_message(.onAttach(NULL, "jaspTools"), "checking")
 })
 
+test_that("targeted runs select literal filenames and return failed expectations", {
+  path <- withr::local_tempdir()
+  files <- c("test-example-A (1).R", "test-regression-a.b.R")
+  writeLines('test_that("first", expect_true(FALSE))', file.path(path, files[1]))
+  writeLines('test_that("second", expect_true(TRUE))', file.path(path, files[2]))
+  writeLines('test_that("unrelated", stop("wrong file"))', file.path(path, "test-regression-axb.R"))
+  results <- as.data.frame(runAnalysisTests(path, files, "silent"))
+  expect_setequal(results$file, files)
+  expect_equal(sum(results$failed), 1L)
+})
+
 test_that("regression and legacy example tests are found by analysis", {
   testsDir <- file.path(withr::local_tempdir(), "tests", "testthat")
   dir.create(testsDir, recursive = TRUE)

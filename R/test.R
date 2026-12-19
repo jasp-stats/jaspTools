@@ -43,15 +43,15 @@ runTestsTravis <- function(modulePath) {
 #' @param onlyPlots Run only test blocks containing \code{expect_equal_plots()}.
 #'   In mixed blocks, run the setup and plot checks and skip JASP table and HTML comparisons.
 #' @param includeAll Logical (default \code{TRUE}). When \code{TRUE}, also
-#'   includes auto-generated example test files (\code{test-library-*.R},
+#'   includes generated examples (\code{test-library-*.R}, legacy \code{test-example-*.R},
 #'   \code{test-verified-*.R}, \code{test-other-*.R}) and regression test files
 #'   (\code{test-regression-*.R}) that contain
 #'   \code{runAnalysis("AnalysisName", ...)} calls. Set \code{includeAll = FALSE} to
-#'   restrict testing to the standard \code{test-AnalysisName.R} file only.
+#'   restrict testing to files named for the analysis.
 #' @examples
-#'
+#' \dontrun{
 #' testAnalysis("AnovaBayesian")
-#'
+#' }
 #' @export testAnalysis
 testAnalysis <- function(name, onlyPlots = FALSE, includeAll = TRUE) {
   preserveSnapshotReferences(environment())
@@ -67,7 +67,7 @@ testAnalysis <- function(name, onlyPlots = FALSE, includeAll = TRUE) {
   if (onlyPlots)
     localPlotTests()
 
-  testthat:::test_files(test_paths = filesToTest, test_dir = file.path(modulePath, "tests", "testthat"), reporter = testthat::default_compact_reporter(), test_package = NULL)
+  runAnalysisTests(file.path(modulePath, "tests", "testthat"), filesToTest, testthat::default_compact_reporter())
 
   return(invisible())
 }
@@ -169,12 +169,12 @@ manageTestPlots <- function(name = NULL, open = interactive()) {
 #' @return Copy-paste ready output which may serve as the reference to test
 #' tables against.
 #' @examples
-#'
+#' \dontrun{
 #' options <- analysisOptions("BinomialTest")
 #' options[["variables"]] <- "contBinom"
 #' results <- runAnalysis("BinomialTest", "debug", options, view=FALSE)
 #' makeTestTable(results[["results"]][["binomial"]][["data"]])
-#'
+#' }
 #' @export makeTestTable
 makeTestTable <- function(rows, print=TRUE) {
   x <- collapseTestTable(rows)
@@ -283,6 +283,15 @@ collapseTestTable <- function(rows) {
   x <- charVec2MixedList(x)
 
   return(x)
+}
+
+runAnalysisTests <- function(testDir, files, reporter) {
+  # test_dir matches the name without "test-" or the extension. Quote literal
+  # filenames so punctuation in example names cannot select additional tests.
+  names <- sub("^test[-_]", "", tools::file_path_sans_ext(files))
+  filter <- paste0("^(?:", paste0("\\Q", names, "\\E", collapse = "|"), ")$")
+  withr::local_envvar(c(TESTTHAT_PARALLEL = "false"))
+  testthat::test_dir(testDir, filter = filter, perl = TRUE, reporter = reporter, stop_on_failure = FALSE)
 }
 
 runModuleTestDir <- function(testDir, ...) {

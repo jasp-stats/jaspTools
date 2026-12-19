@@ -35,12 +35,12 @@ accumulated \pkg{ggplot2} build state slowing large generated test files; set
 \code{options(jaspTools.plotSnapshot.gc = FALSE)} to disable this.
 }
 \examples{
-
+\dontrun{
 options <- analysisOptions("BinomialTest")
 options$variables <- "contBinom"
 options$descriptivesPlots <- TRUE
 results <- runAnalysis("BinomialTest", "test.csv", options)
 testPlot <- results[["state"]][["figures"]][[1]][["obj"]]
 expect_equal_plots(testPlot, "descriptives-1", dir = "BinomialTest")
-
+}
 }

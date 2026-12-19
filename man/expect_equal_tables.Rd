@@ -21,7 +21,7 @@ By default, numbers are compared using \code{signif(round(x, digits = 4), digits
 \code{options("jaspRoundToPrecision")}. This function should return \emph{numbers} rounded to the desired accuracy.
 }
 \examples{
-
+\dontrun{
 options <- analysisOptions("BinomialTest")
 options$variables <- "contBinom"
 options$testValue <- 0.6
@@ -34,6 +34,7 @@ expect_equal_tables(
   table,
   list("TRUE", 1, 58, 0, 0.492841460660175, 0.696739870156555, 0.58, 100, 1, "contBinom",
   "FALSE", 1, 42, 1, 0.336479745077558, 0.999903917924738, 0.42, 100, 1, "contBinom"))
+}
 
 # illustration of custom tolerance
 expect_equal_tables(list(0.50001), list(0.50000))
@@ -46,5 +47,4 @@ expect_equal_tables(list(0.51), list(0.50))
 # reset tolerance to default
 options("jaspRoundToPrecision" = NULL) # reset default
 try(expect_equal_tables(list(0.51), list(0.50)))
-
 }

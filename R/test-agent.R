@@ -82,7 +82,7 @@ agentTestAll <- function(logFile = NULL) {
 #' @param logFile Path for the detailed JSON log. Defaults to a temp file.
 #' @param includeAll Logical (default \code{TRUE}). When \code{TRUE}, also
 #'   includes the example and regression test files that reference this analysis.
-#'   Set \code{includeAll = FALSE} to restrict to the standard test file only.
+#'   Set \code{includeAll = FALSE} to restrict to files named for the analysis.
 #'
 #' @return Invisibly returns a \code{jaspAgentTestResults} object. See \code{\link{agentTestAll}}
 #'   for the full description of fields.
@@ -114,12 +114,7 @@ agentTestAnalysis <- function(name, logFile = NULL, includeAll = TRUE) {
 
   allResults <- list()
   allResults[[basename(modulePath)]] <- runTestsQuietly(function() {
-    testthat:::test_files(
-      test_paths   = filesToTest,
-      test_dir     = testDir,
-      reporter     = agentTestReporter(),
-      test_package = NULL
-    )
+    runAnalysisTests(testDir, filesToTest, agentTestReporter())
   }, messages = agentMessagesFile(logFile))
 
   finishAgentTestRun(allResults, modulePath, logFile)

@@ -17,7 +17,7 @@ Sets a package option to a new value (to see what is available run
 incorporated when any jaspTools function is called.
 }
 \examples{
-
+\dontrun{
 setPkgOption("module.dirs", c("~/Documents/Github/Regression", "~/Document/Github/Frequencies"))
-
+}
 }

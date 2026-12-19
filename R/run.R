@@ -34,7 +34,7 @@
 #' @param encodedDataset Ignored. Kept for tests written for \code{encodeOptionsAndDataset()}:
 #' \code{runAnalysis} encodes the options and the dataset itself.
 #' @examples
-#'
+#' \dontrun{
 #' options <- analysisOptions("BinomialTest")
 #' options[["variables"]] <- "contBinom"
 #' runAnalysis("BinomialTest", "debug", options)
@@ -63,8 +63,7 @@
 #'    }
 #' }')
 #' runAnalysis("BinomialTest", "debug.csv", options)
-#'
-#'
+#' }
 #' @export runAnalysis
 runAnalysis <- function(name, dataset = NULL, options, view = TRUE, quiet = FALSE, makeTests = FALSE, datasets = NULL, encodedDataset = FALSE) {
   if (is.list(options) && is.null(names(options)) && any(names(unlist(lapply(options, attributes))) == "analysisName"))
@@ -318,7 +317,8 @@ moduleSourceFiles <- function(modulePath) {
 }
 
 initializeCoreJaspPackages <- function() {
-  require(jaspBase)
+  if (!requireNamespace("jaspBase", quietly = TRUE))
+    stop("Install jaspBase before running an analysis.", call. = FALSE)
 }
 
 # jaspBase 0.20.6 gives the results of a run in R with the plain column names, and runs the analysis of a module without

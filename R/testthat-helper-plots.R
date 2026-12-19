@@ -21,7 +21,7 @@
 #' @param dir `r lifecycle::badge('deprecated')`
 #'
 #' @examples
-#'
+#' \dontrun{
 #' options <- analysisOptions("BinomialTest")
 #' options$variables <- "contBinom"
 #' options$descriptivesPlots <- TRUE
@@ -29,7 +29,7 @@
 
 #' testPlot <- results[["state"]][["figures"]][[1]][["obj"]]
 #' expect_equal_plots(testPlot, "descriptives-1", dir = "BinomialTest")
-#'
+#' }
 #' @param tolerance Optional numeric tolerance for the structural fallback
 #'   comparison (default \code{1e-6}). Set to a larger value (e.g. \code{1e-3})
 #'   for plots whose data vary across platforms (e.g. MCMC-based Bayesian plots).
