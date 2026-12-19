@@ -4,11 +4,13 @@
 \alias{runTestsQuietly}
 \title{Run a test function quietly, capturing stdout and muffling sink warnings.}
 \usage{
-runTestsQuietly(testFun)
+runTestsQuietly(testFun, messages = NULL)
 }
 \arguments{
 \item{testFun}{A zero-argument function that runs tests (e.g.,
 \code{function() testthat::test_dir(...)}).}
+
+\item{messages}{Optional file to add the messages to, instead of printing them.}
 }
 \value{
 The test results, or a module-level error with its message.

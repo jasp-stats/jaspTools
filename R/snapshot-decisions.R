@@ -101,6 +101,40 @@ applySnapshotReview <- function(decisions, modulePath = ".") {
   result
 }
 
+#' Accept named snapshots without the review page
+#'
+#' Accepts pending snapshots as if they had been accepted in the review page, with the same checks and
+#' together with the structure of a plot. A person normally decides in the page that [reviewSnapshots()]
+#' makes. Agents should use this function only when they are explicitly asked to accept changes.
+#'
+#' @param ids The snapshots to accept, as the review page names them, for example
+#'   `"regression-correlation/main-table.table.json"`. An error lists the pending ones if a name is not
+#'   among them.
+#' @param modulePath Path to the module containing the snapshots.
+#' @return The data frame of [applySnapshotReview()].
+#' @examples
+#' \dontrun{
+#' acceptSnapshots("regression-correlation/main-table.table.json", "../jaspRegression")
+#' }
+#' @export
+acceptSnapshots <- function(ids, modulePath = ".") {
+  pending <- snapshotReviewIds(modulePath)
+  if (missing(ids) || !is.character(ids) || !length(ids) || !all(ids %in% pending))
+    stop("Name the snapshots to accept. Pending: ", if (length(pending)) paste(pending, collapse = ", ") else "none", call. = FALSE)
+
+  root   <- snapshotReviewRoot(modulePath)
+  fields <- c("id", "baselineHash", "candidateHash", "structureBaselineHash", "structureCandidateHash")
+  rows   <- lapply(unique(ids), function(id) {
+    item <- snapshotReviewItem(root, id)
+    row  <- c(stats::setNames(lapply(fields, function(field) item[[field]]), fields), action = "accept", comment = "")
+    if (isTRUE(item$removeStructure)) row$removeStructure <- TRUE
+    row
+  })
+  decisions <- withr::local_tempfile(fileext = ".json")
+  jsonlite::write_json(list(version = 2L, decisions = rows), decisions, auto_unbox = TRUE, null = "null")
+  applySnapshotReview(decisions, modulePath)
+}
+
 localSnapshotReviewLock <- function(root, envir = parent.frame()) {
   lock <- file.path(root, ".jaspTools-review-lock")
   if (snapshotLinkedPaths(root) || !dir.create(lock, showWarnings = FALSE))

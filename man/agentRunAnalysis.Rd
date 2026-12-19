@@ -14,10 +14,12 @@ agentRunAnalysis(
   analysis = 1L,
   syntax,
   plotDir = NULL,
-  maxRows = 10L
+  show = NULL,
+  maxRows = 10L,
+  maxChars = 8000L
 )
 
-\method{print}{jaspAgentRunResults}(x, maxRows = 10L, ...)
+\method{print}{jaspAgentRunResults}(x, show = NULL, maxRows = 10L, maxChars = 8000L, ...)
 }
 \arguments{
 \item{name, dataset, options, datasets}{The analysis, its data and its options, as in \code{\link[=runAnalysis]{runAnalysis()}}.}
@@ -32,7 +34,12 @@ file gives the data.}
 
 \item{plotDir}{Optional folder to save the plots in as PNG files, to look at them.}
 
+\item{show}{Print only the elements with this text in their title or path, for example \code{"descriptives"}.}
+
 \item{maxRows}{How many rows of each table to print.}
+
+\item{maxChars}{How many characters to print, approximately. \code{Inf} prints everything in full, except for
+the rows beyond \code{maxRows}.}
 
 \item{x}{Results from \code{\link[=agentRunAnalysis]{agentRunAnalysis()}}.}
 
@@ -43,15 +50,23 @@ The results, as \code{\link[=runAnalysis]{runAnalysis()}} gives them, invisibly.
 To show the results to a person, as JASP shows them, call \code{\link[=view]{view()}} on them.
 }
 \description{
-Runs an analysis the way an agent or a script needs it: no HTML output is made, no browser opens,
-and the messages of the analysis are hidden. The status, errors, tables and plots are printed as
-short text instead.
+Runs an analysis the way an agent or a script needs it: no HTML output is made and no browser opens.
+The status, errors, tables and plots are printed as short text instead.
+}
+\details{
+The text stays below about \code{maxChars} characters, however large the output is, so that it does
+not fill the context of an agent. If not everything fits, some elements of each kind are printed, and
+the others are counted and named, with their errors. Long cells, notes and texts are cut, and so are
+the columns of very wide tables. Use \code{show} to print only the elements you need. Messages of the
+analysis are printed once each, at most ten; \code{attr(results, "messages")} has all of them.
 }
 \examples{
 \dontrun{
 options <- analysisOptions("BinomialTest")
 options$variables <- "contBinom"
 results <- agentRunAnalysis("BinomialTest", "debug.csv", options)
+
+print(results, show = "descriptives", maxRows = 50)
 
 agentRunAnalysis(jaspFile = examplePath("Kitchen Rolls.jasp", source = "library"))
 agentRunAnalysis(syntax = jaspTTests::TTestOneSample(data = mtcars, dependent = ~ mpg))

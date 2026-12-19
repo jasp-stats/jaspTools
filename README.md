@@ -321,6 +321,9 @@ feedback <- applySnapshotReview("snapshot-decisions.json", modulePath = "../jasp
 feedback[, c("id", "status", "comment")]
 ```
 
+An agent that is explicitly asked to accept changes names the snapshots in
+`acceptSnapshots("<test file>/<snapshot>", modulePath)`, which makes the same checks.
+
 An acceptance promotes the reviewed candidate, including a paired plot
 structure candidate when present. A changed reference or candidate requires a
 fresh review. A matching rerun clears the pending candidate. Use
