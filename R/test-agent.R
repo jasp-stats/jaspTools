@@ -207,6 +207,15 @@ runTestsQuietly <- function(testFun, messages = NULL) {
 }
 
 
+# testthat 3.3.2 counts errors in the data frame but drops them from its result column.
+# Keep the original conditions for the failure list and JSON log.
+agentTestDataFrame <- function(res) {
+  df <- as.data.frame(res)
+  if (inherits(res, "testthat_results"))
+    df$result <- lapply(res, `[[`, "results")
+  df
+}
+
 #' Build a rich S3 result object from raw test results.
 #' @keywords internal
 buildAgentTestResult <- function(allResults, logFile) {
@@ -239,7 +248,7 @@ buildAgentTestResult <- function(allResults, logFile) {
       next
     }
 
-    df <- as.data.frame(res)
+    df <- agentTestDataFrame(res)
     totalFail  <- totalFail  + sum(df$failed)
     totalWarn  <- totalWarn  + sum(df$warning)
     totalSkip  <- totalSkip  + sum(df$skipped)
@@ -398,7 +407,7 @@ writeAgentTestLog <- function(allResults, logFile, snapshotReviews = list()) {
       next
     }
 
-    df <- as.data.frame(res)
+    df <- agentTestDataFrame(res)
     tests <- list()
 
     for (i in seq_len(nrow(df))) {

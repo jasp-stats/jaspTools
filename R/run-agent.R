@@ -65,9 +65,10 @@ agentRunAnalysis <- function(name, dataset = NULL, options, datasets = NULL, jas
 # Runs `code` while messages, and the errors that try() prints, go to a file. `finally` runs in any case.
 withMessagesInFile <- function(path, code, finally = NULL) {
   connection <- file(path, open = "a", encoding = "UTF-8")
+  previous <- getConnection(sink.number(type = "message"))
   sink(connection, type = "message")
   on.exit({
-    sink(type = "message")
+    sink(previous, type = "message")
     close(connection)
     finally
   })

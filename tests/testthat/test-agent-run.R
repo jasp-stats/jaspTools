@@ -114,6 +114,24 @@ test_that("messages are printed once each, and not more than ten", {
   expect_identical(sink.number(type = "message"), 2L)
 })
 
+test_that("a run restores the caller's message connection on success and error", {
+  path <- withr::local_tempfile()
+  previous <- getConnection(sink.number(type = "message"))
+  outer <- file(withr::local_tempfile(), open = "wt")
+  on.exit({
+    sink(previous, type = "message")
+    close(outer)
+  }, add = TRUE)
+  sink(outer, type = "message")
+  id <- sink.number(type = "message")
+
+  withMessagesInFile(path, invisible(NULL))
+  expect_identical(sink.number(type = "message"), id)
+
+  expect_error(withMessagesInFile(path, stop("refused")), "refused")
+  expect_identical(sink.number(type = "message"), id)
+})
+
 test_that("the summary of the tests prints a limited number of failures", {
   failures <- data.frame(module = "jaspTest", file = rep(c("test-a.R", "test-b.R"), each = 50), test = paste("test", 1:100),
                          message = paste0(strrep("m", 1000), "\nsecond line"))

@@ -187,3 +187,26 @@ test_that("print deduplicates using module, not just file::test", {
   expect_true(any(grepl("fail A", output)))
   expect_true(any(grepl("fail B", output)))
 })
+
+test_that("agent results and JSON retain errors from real testthat runs", {
+  path <- withr::local_tempdir()
+  writeLines(c(
+    'test_that("error only", stop("first problem"))',
+    'test_that("mixed", { expect_true(FALSE); stop("second problem") })'
+  ), file.path(path, "test-conditions.R"))
+  results <- list(module = testthat::test_dir(path, reporter = "silent", stop_on_failure = FALSE))
+  log <- withr::local_tempfile()
+  x <- buildAgentTestResult(results, log)
+  writeAgentTestLog(results, log)
+  tests <- jsonlite::read_json(log)$module$tests
+
+  expect_equal(x$summary$error, 2L)
+  expect_equal(x$summary$fail, 1L)
+  expect_equal(nrow(x$failures), 3L)
+  expect_match(x$failures$message, "first problem", all = FALSE)
+  expect_match(x$failures$message, "second problem", all = FALSE)
+  expect_length(tests[[1]]$failureDetails, 1L)
+  expect_length(tests[[2]]$failureDetails, 2L)
+  expect_match(paste(unlist(tests[[1]]$failureDetails), collapse = " "), "first problem", all = FALSE)
+  expect_match(paste(unlist(tests[[2]]$failureDetails), collapse = " "), "second problem", all = FALSE)
+})
