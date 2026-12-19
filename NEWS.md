@@ -1,5 +1,12 @@
 # Development version
 
+* New `agentRunAnalysis()` runs an analysis for an agent or a script: it opens no
+  browser, writes no HTML, and prints the status, errors, tables and plots with their
+  path in the results as short text. `plotDir` saves the plots as PNG files.
+* `agentTestAnalysis()` and `testAnalysis()` also find the regression tests of an
+  analysis, in `test-regression-*.R` files.
+* `view()` and `runAnalysis()` show the plots again: their PNG files, which jaspSyntax
+  writes to its own folder, are copied next to the HTML page.
 * Generated tests now call `examplePath(filename, source)` with an explicit
   source of `"library"`, `"verified"` or `"other"`. Existing tests can use
   the same call without regenerating their expected results.

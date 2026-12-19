@@ -81,7 +81,7 @@ agentTestAll <- function(logFile = NULL) {
 #' @param name String name of the analysis to test (case sensitive).
 #' @param logFile Path for the detailed JSON log. Defaults to a temp file.
 #' @param includeAll Logical (default \code{TRUE}). When \code{TRUE}, also
-#'   includes auto-generated example test files that reference this analysis.
+#'   includes the example and regression test files that reference this analysis.
 #'   Set \code{includeAll = FALSE} to restrict to the standard test file only.
 #'
 #' @return Invisibly returns a \code{jaspAgentTestResults} object. See \code{\link{agentTestAll}}

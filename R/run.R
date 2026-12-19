@@ -185,9 +185,8 @@ collectRunResults <- function(returnVal, view, decode = FALSE) {
   if (decode)
     jsonResults <- jaspSyntax::decodeJsonText(jsonResults)
 
-  transferPlotsFromjaspResults()
-
   results <- processJsonResults(jsonResults)
+  transferPlotsFromjaspResults(names(results$state$figures))
 
   if (insideTestEnvironment())
     .setInternal("lastResults", jsonResults)
@@ -407,7 +406,19 @@ orderFiguresByCreation <- function(figureNames) {
   order(counter)
 }
 
-transferPlotsFromjaspResults <- function() {
+# Copies the PNG files of the plots next to the HTML page of view(), which shows them by their name in the results.
+# jaspSyntax writes them below its own temporary folder, as "resources/_0_t1797686726716.png".
+transferPlotsFromjaspResults <- function(plots = character()) {
+  if (length(plots) > 0) {
+    root  <- tryCatch(utils::getFromNamespace(".fromRCPP", "jaspBase")(".requestTempRootNameNative")$root, error = function(e) NULL)
+    plots <- plots[file.exists(file.path(root, plots))]
+    for (plot in plots) {
+      copy <- file.path(getTempOutputLocation("html"), plot)
+      dir.create(dirname(copy), recursive = TRUE, showWarnings = FALSE)
+      file.copy(file.path(root, plot), copy, overwrite = TRUE)
+    }
+  }
+
   pathPlotsjaspResults <- file.path(tempdir(), "jaspResults", "plots") # as defined in jaspResults pkg
   pathPlotsjaspTools <- getTempOutputLocation("html")
   if (dir.exists(pathPlotsjaspResults)) {
