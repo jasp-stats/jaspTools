@@ -27,7 +27,11 @@ test_that("the standalone table opens with the default JASP number formats", {
     desktop <- getPkgOption("html.dir")
   }
   # Earlier Desktop versions recognize only the monetary token.
-  hasCurrency <- grepl("function setCurrency(", snapshotText(file.path(desktop, "js", "utils.js")), fixed = TRUE)
+  utils <- snapshotText(file.path(desktop, "js", "utils.js"))
+  hasCurrency <- grepl("function setCurrency(", utils, fixed = TRUE)
+  # The newer Desktop formatter uses the adjacent character to place spaces.
+  # In English a euro symbol touches the digits, unlike a three-letter currency code.
+  euro <- if (hasCurrency && !grepl("function placeCurrencySymbol(", utils, fixed = TRUE)) "\u20ac&nbsp;" else "\u20ac"
   module <- withr::local_tempdir()
   path <- file.path(module, "tests", "testthat", "_snaps", "model", "coefficients.table.json")
   fields <- list(list(name = "term", type = "string", .footnotes = list(0L)),
@@ -68,9 +72,9 @@ test_that("the standalone table opens with the default JASP number formats", {
   cells <- regmatches(table, gregexpr("<td[^>]*>[^<]*</td>", table))[[1L]]
   expect_identical(sub("^<td[^>]*>(.*?)</td>$", "\\1", cells),
     c("00012.300", "\u22121.713", "&lt;&nbsp;.001", if (hasCurrency) "$1.25" else "1.25",
-      if (hasCurrency) "\u20ac&nbsp;3.75" else "\u20ac3.75", "1.23",
+      paste0(euro, "3.75"), "1.23",
       "Slope", "9.990\u00d710\u207b\u2077", ".139", if (hasCurrency) "$4.25" else "4.25",
-      if (hasCurrency) "\u20ac&nbsp;7.75" else "\u20ac7.75", "fixed"))
+      paste0(euro, "7.75"), "fixed"))
   expect_match(html, paste0('<output id="states">Candidate (formatted) 9.88 | Candidate (full precision) 9.87654',
     ' | Baseline (formatted) 1.23 | Baseline (full precision) 1.23456</output>'), fixed = TRUE)
 })
