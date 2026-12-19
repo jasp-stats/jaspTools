@@ -14,7 +14,7 @@
   ), parent = emptyenv())
 
 .onLoad <- function(libname, pkgname) {
-  .setInternal("jaspToolsPath", normalizePath(file.path(libname, "jaspTools")))
+  .setInternal("jaspToolsPath", normalizePath(getNamespaceInfo(pkgname, "path")))
 
   if (.isSetupComplete()) {
     .initInternalPaths()
@@ -23,9 +23,10 @@
 }
 
 .onAttach <- function(libname, pkgname) {
-  if (.isSetupComplete())
-    .checkUpdatesJaspCorePkgs()
-  else
+  if (.isSetupComplete()) {
+    if (isTRUE(getOption("jaspTools.checkUpdates", TRUE)))
+      .checkUpdatesJaspCorePkgs()
+  } else
     packageStartupMessage("jaspTools needs to be setup, so it can find all the resources it needs. Please use `setupJaspTools()` (you don't have to provide args if you're not sure what they mean).")
 }
 

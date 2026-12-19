@@ -162,16 +162,31 @@ test_that("arguments that contradict each other are refused", {
   expect_error(agentRunAnalysis(dataset = "debug.csv", jaspFile = "a.jasp"), "leave out")
 })
 
-test_that("regression tests are found by the name of their analysis", {
+test_that("the tools directory follows the loaded namespace even in a renamed checkout", {
+  expect_identical(getJaspToolsDir(), normalizePath(getNamespaceInfo("jaspTools", "path")))
+})
+
+test_that("pinned environments can skip the update check", {
+  local_mocked_bindings(.isSetupComplete = function() TRUE,
+                        .checkUpdatesJaspCorePkgs = function() message("checking"))
+  withr::local_options(jaspTools.checkUpdates = FALSE)
+  expect_silent(.onAttach(NULL, "jaspTools"))
+  options(jaspTools.checkUpdates = TRUE)
+  expect_message(.onAttach(NULL, "jaspTools"), "checking")
+})
+
+test_that("regression and legacy example tests are found by analysis", {
   testsDir <- file.path(withr::local_tempdir(), "tests", "testthat")
   dir.create(testsDir, recursive = TRUE)
   writeLines("", file.path(testsDir, "test-regression-correlation.R"))
   writeLines('results <- jaspTools::runAnalysis("Correlation", "debug.csv", options)',
              file.path(testsDir, "test-regression-issue-123.R"))
   writeLines("", file.path(testsDir, "test-regression-other.R"))
+  writeLines('jaspTools::runAnalysis("Correlation", data, options)', file.path(testsDir, "test-example-Old.R"))
+  writeLines('jaspTools::runAnalysis("CorrelationBayesian", data, options)', file.path(testsDir, "test-example-Other.R"))
 
   modulePath <- dirname(dirname(testsDir))
   expect_setequal(getTestFilesMatchingName("Correlation", modulePath),
-                  c("test-regression-correlation.R", "test-regression-issue-123.R"))
+                  c("test-regression-correlation.R", "test-regression-issue-123.R", "test-example-Old.R"))
   expect_identical(getTestFilesMatchingName("Correlation", modulePath, includeAll = FALSE), "test-regression-correlation.R")
 })

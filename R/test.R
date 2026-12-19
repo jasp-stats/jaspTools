@@ -222,16 +222,16 @@ getTestFilesMatchingName <- function(name, modulePath, includeAll = TRUE) {
     stop("No files found to test.")
 
   # Pass 1: match by file name (e.g., test-AnalysisName.R or test-regression-AnalysisName.R)
-  analysisNames <- gsub("^test-(verified-|library-|other-|regression-)?", "", testFiles)
+  analysisNames <- gsub("^test-(verified-|library-|other-|regression-|example-)?", "", testFiles)
   analysisNames <- gsub("\\.[rR]$", "", analysisNames)
   matches <- which(tolower(basename(analysisNames)) == tolower(name))
   matchedFiles <- testFiles[matches]
 
-  # Pass 2: scan test-{library,verified,other,regression}-* files for runAnalysis("name", ...) calls, or for the test_that()
+  # Pass 2: scan generated and regression tests (including legacy test-example-* files) for runAnalysis("name", ...) calls, or for the test_that()
   # titles of the generated tests, which run the R syntax of the analysis ("name results match",
   # "name (analysis 2) runs without error")
   if (includeAll) {
-    sourceFiles <- testFiles[grepl("^test-(library|verified|other|regression)-.*\\.[rR]$", testFiles)]
+    sourceFiles <- testFiles[grepl("^test-(library|verified|other|regression|example)-.*\\.[rR]$", testFiles)]
     sourceFiles <- setdiff(sourceFiles, matchedFiles)
     escapedName <- gsub("([][{}()+*^$|\\\\?.])", "\\\\\\1", name)
     pattern <- paste0('runAnalysis\\(\\s*["\']', escapedName, '["\']|',
