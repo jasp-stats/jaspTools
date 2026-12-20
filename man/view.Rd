@@ -20,7 +20,7 @@ The same javascript/css/html is used as in JASP and so the output is identical. 
 be called directly, but it is more convenient to use \code{runAnalysis}.
 }
 \examples{
-
+\dontrun{
 options <- analysisOptions("BinomialTest")
 results <- runAnalysis("BinomialTest", "debug", options, view=FALSE)
 view(results)
@@ -106,5 +106,5 @@ view('{
    "revision" : 2,
    "status" : "complete"
 }')
-
+}
 }

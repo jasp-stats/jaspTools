@@ -52,9 +52,9 @@ viewPkgOptions <- function() {
 #' @param name String name of the option.
 #' @param value Value the option should be set to.
 #' @examples
-#'
+#' \dontrun{
 #' setPkgOption("module.dirs", c("~/Documents/Github/Regression", "~/Document/Github/Frequencies"))
-#'
+#' }
 #' @export setPkgOption
 setPkgOption <- function(name, value) {
   if (!.isSetupComplete())

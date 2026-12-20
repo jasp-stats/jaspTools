@@ -34,7 +34,7 @@
 #' @param encodedDataset Ignored. Kept for tests written for \code{encodeOptionsAndDataset()}:
 #' \code{runAnalysis} encodes the options and the dataset itself.
 #' @examples
-#'
+#' \dontrun{
 #' options <- analysisOptions("BinomialTest")
 #' options[["variables"]] <- "contBinom"
 #' runAnalysis("BinomialTest", "debug", options)
@@ -63,8 +63,7 @@
 #'    }
 #' }')
 #' runAnalysis("BinomialTest", "debug.csv", options)
-#'
-#'
+#' }
 #' @export runAnalysis
 runAnalysis <- function(name, dataset = NULL, options, view = TRUE, quiet = FALSE, makeTests = FALSE, datasets = NULL, encodedDataset = FALSE) {
   if (is.list(options) && is.null(names(options)) && any(names(unlist(lapply(options, attributes))) == "analysisName"))
@@ -140,6 +139,12 @@ runQuietly <- function(fun, args, quiet) {
     warning = function(w) {
       if (!whileParsingOptions(sys.calls()))
         invokeRestart("muffleWarning")
+    },
+    message = function(m) {
+      # The second edition of testthat discards messages before they reach the file of withMessagesInFile()
+      messagesFile <- getOption("jaspTools.messagesFile")
+      if (!is.null(messagesFile) && insideTestEnvironment() && testthat::edition_get() < 3)
+        cat(conditionMessage(m), file = messagesFile)
     }
   )
 }
@@ -185,9 +190,8 @@ collectRunResults <- function(returnVal, view, decode = FALSE) {
   if (decode)
     jsonResults <- jaspSyntax::decodeJsonText(jsonResults)
 
-  transferPlotsFromjaspResults()
-
   results <- processJsonResults(jsonResults)
+  transferPlotsFromjaspResults(names(results$state$figures))
 
   if (insideTestEnvironment())
     .setInternal("lastResults", jsonResults)
@@ -319,7 +323,12 @@ moduleSourceFiles <- function(modulePath) {
 }
 
 initializeCoreJaspPackages <- function() {
-  require(jaspBase)
+  if (!requireNamespace("jaspBase", quietly = TRUE))
+    stop("Install jaspBase before running an analysis.", call. = FALSE)
+
+  # As in JASP, whose engine attaches jaspBase: several modules use its functions without importing them
+  if (!"package:jaspBase" %in% search())
+    suppressPackageStartupMessages(attachNamespace("jaspBase"))
 }
 
 # jaspBase 0.20.6 gives the results of a run in R with the plain column names, and runs the analysis of a module without
@@ -407,7 +416,19 @@ orderFiguresByCreation <- function(figureNames) {
   order(counter)
 }
 
-transferPlotsFromjaspResults <- function() {
+# Copies the PNG files of the plots next to the HTML page of view(), which shows them by their name in the results.
+# jaspSyntax writes them below its own temporary folder, as "resources/_0_t1797686726716.png".
+transferPlotsFromjaspResults <- function(plots = character()) {
+  if (length(plots) > 0) {
+    root  <- tryCatch(utils::getFromNamespace(".fromRCPP", "jaspBase")(".requestTempRootNameNative")$root, error = function(e) NULL)
+    plots <- plots[file.exists(file.path(root, plots))]
+    for (plot in plots) {
+      copy <- file.path(getTempOutputLocation("html"), plot)
+      dir.create(dirname(copy), recursive = TRUE, showWarnings = FALSE)
+      file.copy(file.path(root, plot), copy, overwrite = TRUE)
+    }
+  }
+
   pathPlotsjaspResults <- file.path(tempdir(), "jaspResults", "plots") # as defined in jaspResults pkg
   pathPlotsjaspTools <- getTempOutputLocation("html")
   if (dir.exists(pathPlotsjaspResults)) {

@@ -16,14 +16,16 @@
 #' If \code{source} is the name of the R function of the analysis then it holds every option of the form,
 #' also those of the QML files it imports, with the default value JASP gives it.
 #' @examples
+#' \dontrun{
 #' jaspOptions <- analysisOptions("~/Documents/someFile.jasp")
 #' # if there are multiple analyses in the .jasp files you need to select one
 #' options <- jaspOptions[[1]]
 #'
 #' options <- analysisOptions("BinomialTest")
 #' options[["variables"]] <- "contBinom"
+#' }
 #'
-#' # Above and below are identical (below is taken from the Qt terminal)
+#' # Read the JSON logged by the engine
 #'
 #' options <- analysisOptions('{
 #'"dynamicModuleCall" : "",
@@ -53,7 +55,6 @@
 #'"title" : "Binomial Test",
 #'"typeRequest" : "analysis"
 #' }')
-#'
 #' @export analysisOptions
 analysisOptions <- function(source) {
   if (! is.character(source) || length(source) > 1)

@@ -26,14 +26,16 @@ The logs can be found by clicking 'Show logs" in the "Logging options". Click on
 Be sure to use single quotes (') when supplying this string.
 }
 \examples{
+\dontrun{
 jaspOptions <- analysisOptions("~/Documents/someFile.jasp")
 # if there are multiple analyses in the .jasp files you need to select one
 options <- jaspOptions[[1]]
 
 options <- analysisOptions("BinomialTest")
 options[["variables"]] <- "contBinom"
+}
 
-# Above and below are identical (below is taken from the Qt terminal)
+# Read the JSON logged by the engine
 
 options <- analysisOptions('{
 "dynamicModuleCall" : "",
@@ -63,5 +65,4 @@ options <- analysisOptions('{
 "title" : "Binomial Test",
 "typeRequest" : "analysis"
 }')
-
 }

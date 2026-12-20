@@ -22,10 +22,10 @@ with dimension 1. Output is then produced which can be immediately placed in
 the test file.
 }
 \examples{
-
+\dontrun{
 options <- analysisOptions("BinomialTest")
 options[["variables"]] <- "contBinom"
 results <- runAnalysis("BinomialTest", "debug", options, view=FALSE)
 makeTestTable(results[["results"]][["binomial"]][["data"]])
-
+}
 }

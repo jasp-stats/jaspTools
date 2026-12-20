@@ -43,14 +43,15 @@ runTestsTravis <- function(modulePath) {
 #' @param onlyPlots Run only test blocks containing \code{expect_equal_plots()}.
 #'   In mixed blocks, run the setup and plot checks and skip JASP table and HTML comparisons.
 #' @param includeAll Logical (default \code{TRUE}). When \code{TRUE}, also
-#'   includes auto-generated example test files (\code{test-library-*.R},
-#'   \code{test-verified-*.R}, \code{test-other-*.R}) that contain
+#'   includes generated examples (\code{test-library-*.R}, legacy \code{test-example-*.R},
+#'   \code{test-verified-*.R}, \code{test-other-*.R}) and regression test files
+#'   (\code{test-regression-*.R}) that contain
 #'   \code{runAnalysis("AnalysisName", ...)} calls. Set \code{includeAll = FALSE} to
-#'   restrict testing to the standard \code{test-AnalysisName.R} file only.
+#'   restrict testing to files named for the analysis.
 #' @examples
-#'
+#' \dontrun{
 #' testAnalysis("AnovaBayesian")
-#'
+#' }
 #' @export testAnalysis
 testAnalysis <- function(name, onlyPlots = FALSE, includeAll = TRUE) {
   preserveSnapshotReferences(environment())
@@ -66,7 +67,7 @@ testAnalysis <- function(name, onlyPlots = FALSE, includeAll = TRUE) {
   if (onlyPlots)
     localPlotTests()
 
-  testthat:::test_files(test_paths = filesToTest, test_dir = file.path(modulePath, "tests", "testthat"), reporter = testthat::default_compact_reporter(), test_package = NULL)
+  runAnalysisTests(file.path(modulePath, "tests", "testthat"), filesToTest, testthat::default_compact_reporter())
 
   return(invisible())
 }
@@ -168,12 +169,12 @@ manageTestPlots <- function(name = NULL, open = interactive()) {
 #' @return Copy-paste ready output which may serve as the reference to test
 #' tables against.
 #' @examples
-#'
+#' \dontrun{
 #' options <- analysisOptions("BinomialTest")
 #' options[["variables"]] <- "contBinom"
 #' results <- runAnalysis("BinomialTest", "debug", options, view=FALSE)
 #' makeTestTable(results[["results"]][["binomial"]][["data"]])
-#'
+#' }
 #' @export makeTestTable
 makeTestTable <- function(rows, print=TRUE) {
   x <- collapseTestTable(rows)
@@ -220,24 +221,27 @@ getTestFilesMatchingName <- function(name, modulePath, includeAll = TRUE) {
   if (length(testFiles) == 0)
     stop("No files found to test.")
 
-  # Pass 1: match by file name (e.g., test-AnalysisName.R)
-  analysisNames <- gsub("^test-(verified-|library-|other-)?", "", testFiles)
+  # Pass 1: match by file name (e.g., test-AnalysisName.R or test-regression-AnalysisName.R)
+  analysisNames <- gsub("^test-(verified-|library-|other-|regression-|example-)?", "", testFiles)
   analysisNames <- gsub("\\.[rR]$", "", analysisNames)
   matches <- which(tolower(basename(analysisNames)) == tolower(name))
   matchedFiles <- testFiles[matches]
 
-  # Pass 2: scan test-{library,verified,other}-* files for runAnalysis("name", ...) calls, or for the test_that()
+  # Pass 2: scan generated and regression tests (including legacy test-example-* files) for runAnalysis("name", ...) calls, or for the test_that()
   # titles of the generated tests, which run the R syntax of the analysis ("name results match",
   # "name (analysis 2) runs without error")
   if (includeAll) {
-    sourceFiles <- testFiles[grepl("^test-(library|verified|other)-.*\\.[rR]$", testFiles)]
+    sourceFiles <- testFiles[grepl("^test-(library|verified|other|regression|example)-.*\\.[rR]$", testFiles)]
     sourceFiles <- setdiff(sourceFiles, matchedFiles)
     escapedName <- gsub("([][{}()+*^$|\\\\?.])", "\\\\\\1", name)
-    pattern <- paste0('runAnalysis\\(\\s*["\']', escapedName, '["\']|',
-                      'test_that\\(\\s*["\']', escapedName, '( \\(analysis [0-9]+\\))? (results match|runs without error)["\']')
+    title <- paste0("^", escapedName, "( \\(analysis [0-9]+\\))? (results match|runs without error)$")
     for (ef in sourceFiles) {
       content <- readLines(file.path(testsDir, ef), warn = FALSE)
-      if (any(grepl(pattern, content)))
+      if (!any(grepl(name, content, fixed = TRUE))) next
+
+      code <- tryCatch(parse(text = content, keep.source = FALSE), error = function(e) NULL)
+      # a file that R cannot parse is selected if a string starts with the name, so that testthat reports the error
+      if (if (is.null(code)) any(grepl(paste0('["\']', escapedName, '\\b'), content)) else testsAnalysis(code, name, title))
         matchedFiles <- c(matchedFiles, ef)
     }
   }
@@ -248,6 +252,29 @@ getTestFilesMatchingName <- function(name, modulePath, includeAll = TRUE) {
   }
 
   return(matchedFiles)
+}
+
+# Whether `code` calls runAnalysis() for the analysis `name`, or test_that() with a title that matches `title`. The
+# other arguments can be wrong, which is for the test to find out.
+testsAnalysis <- function(code, name, title) {
+  if (is.call(code)) {
+    fun <- code[[1L]]
+    if (is.call(fun) && identical(fun[[1L]], quote(`::`)))
+      fun <- fun[[3L]]
+    # the first argument of both functions: given by its name, or the first one without a name
+    args  <- as.list(code)[-1L]
+    given <- if (is.null(names(args))) character(length(args)) else names(args)
+    first <- function(argument) c(args[given == argument], args[given == ""], "")[[1L]]
+
+    if (identical(fun, quote(runAnalysis)) && identical(first("name"), name))
+      return(TRUE)
+    if (identical(fun, quote(test_that)) && is.character(first("desc")) && grepl(title, first("desc")))
+      return(TRUE)
+  }
+
+  parts <- as.list(code)
+  parts <- parts[vapply(parts, function(part) is.call(part) || is.pairlist(part), NA)]
+  any(vapply(parts, testsAnalysis, NA, name = name, title = title))
 }
 
 printSuccessFailureModules <- function(testResults) {
@@ -282,6 +309,15 @@ collapseTestTable <- function(rows) {
   x <- charVec2MixedList(x)
 
   return(x)
+}
+
+runAnalysisTests <- function(testDir, files, reporter) {
+  # test_dir matches the name without "test-" or the extension. Quote literal
+  # filenames so punctuation in example names cannot select additional tests.
+  names <- sub("^test[-_]", "", tools::file_path_sans_ext(files))
+  filter <- paste0("^(?:", paste0("\\Q", names, "\\E", collapse = "|"), ")$")
+  withr::local_envvar(c(TESTTHAT_PARALLEL = "false"))
+  testthat::test_dir(testDir, filter = filter, perl = TRUE, reporter = reporter, stop_on_failure = FALSE)
 }
 
 runModuleTestDir <- function(testDir, ...) {

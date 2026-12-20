@@ -154,6 +154,13 @@ options <- analysisOptions('{
 runAnalysis("BinomialTest", dataset="debug.csv", options=options)
 ```
 
+In scripts, or when an agent runs the analysis, use `agentRunAnalysis()`. It opens no browser and prints the
+status, errors, tables and plots as short text. Call `view()` on its results to see them as JASP shows them.
+
+```r
+results <- agentRunAnalysis("BinomialTest", "debug.csv", options)
+```
+
 jaspTools comes bundled with all the datasets from JASP, so you may simply refer to them by name (e.g., "debug.csv").
 It is not necessary to use a JASP dataset (such as the debug.csv file we showed in the examples), however, you may provide any
 data.frame to the dataset argument of the `runAnalysis` function. 
@@ -313,6 +320,9 @@ checkout. The export includes comments and structured table changes.
 feedback <- applySnapshotReview("snapshot-decisions.json", modulePath = "../jaspFrequencies")
 feedback[, c("id", "status", "comment")]
 ```
+
+An agent that is explicitly asked to accept changes names the snapshots in
+`acceptSnapshots("<test file>/<snapshot>", modulePath)`, which makes the same checks.
 
 An acceptance promotes the reviewed candidate, including a paired plot
 structure candidate when present. A changed reference or candidate requires a

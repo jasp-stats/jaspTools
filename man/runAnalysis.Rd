@@ -58,7 +58,7 @@ analysis is shown automatically through a call to \code{view} and returned
 invisibly.
 }
 \examples{
-
+\dontrun{
 options <- analysisOptions("BinomialTest")
 options[["variables"]] <- "contBinom"
 runAnalysis("BinomialTest", "debug", options)
@@ -87,6 +87,5 @@ options <- analysisOptions('{
    }
 }')
 runAnalysis("BinomialTest", "debug.csv", options)
-
-
+}
 }

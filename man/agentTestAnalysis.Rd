@@ -12,8 +12,8 @@ agentTestAnalysis(name, logFile = NULL, includeAll = TRUE)
 \item{logFile}{Path for the detailed JSON log. Defaults to a temp file.}
 
 \item{includeAll}{Logical (default \code{TRUE}). When \code{TRUE}, also
-includes auto-generated example test files that reference this analysis.
-Set \code{includeAll = FALSE} to restrict to the standard test file only.}
+includes the example and regression test files that reference this analysis.
+Set \code{includeAll = FALSE} to restrict to files named for the analysis.}
 }
 \value{
 Invisibly returns a \code{jaspAgentTestResults} object. See \code{\link{agentTestAll}}

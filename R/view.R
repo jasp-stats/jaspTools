@@ -9,7 +9,7 @@
 #' results string copied from the Qt terminal, or a path to a .jasp file.
 #' @return A html page is generated and placed in a temp directory
 #' @examples
-#'
+#' \dontrun{
 #' options <- analysisOptions("BinomialTest")
 #' results <- runAnalysis("BinomialTest", "debug", options, view=FALSE)
 #' view(results)
@@ -95,7 +95,7 @@
 #'    "revision" : 2,
 #'    "status" : "complete"
 #' }')
-#'
+#' }
 #' @export view
 view <- function(results) {
   if (is.list(results)) {

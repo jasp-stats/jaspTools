@@ -13,10 +13,11 @@ testAnalysis(name, onlyPlots = FALSE, includeAll = TRUE)
 In mixed blocks, run the setup and plot checks and skip JASP table and HTML comparisons.}
 
 \item{includeAll}{Logical (default \code{TRUE}). When \code{TRUE}, also
-includes auto-generated example test files (\code{test-library-*.R},
-\code{test-verified-*.R}, \code{test-other-*.R}) that contain
+includes generated examples (\code{test-library-*.R}, legacy \code{test-example-*.R},
+\code{test-verified-*.R}, \code{test-other-*.R}) and regression test files
+(\code{test-regression-*.R}) that contain
 \code{runAnalysis("AnalysisName", ...)} calls. Set \code{includeAll = FALSE} to
-restrict testing to the standard \code{test-AnalysisName.R} file only.}
+restrict testing to files named for the analysis.}
 }
 \description{
 Tests a specific R analysis found under module/tests/testthat. Useful to perform before
@@ -30,7 +31,7 @@ also discovers auto-generated source-based test files (\code{test-library-*.R},
 created by \code{\link{makeTestsFromExamples}} are included when testing an analysis.
 }
 \examples{
-
+\dontrun{
 testAnalysis("AnovaBayesian")
-
+}
 }

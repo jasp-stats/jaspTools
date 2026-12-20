@@ -54,6 +54,7 @@ agentTestAll <- function(logFile = NULL) {
   }, add = TRUE)
 
   modulePaths <- getModulePathsForTesting()
+  startMessagesFile(logFile)
 
   allResults <- list()
   for (modulePath in modulePaths) {
@@ -66,7 +67,7 @@ agentTestAll <- function(logFile = NULL) {
         stop_on_failure = FALSE,
         stop_on_warning = FALSE
       )
-    })
+    }, messages = agentMessagesFile(logFile))
   }
 
   finishAgentTestRun(allResults, modulePaths, logFile)
@@ -81,8 +82,8 @@ agentTestAll <- function(logFile = NULL) {
 #' @param name String name of the analysis to test (case sensitive).
 #' @param logFile Path for the detailed JSON log. Defaults to a temp file.
 #' @param includeAll Logical (default \code{TRUE}). When \code{TRUE}, also
-#'   includes auto-generated example test files that reference this analysis.
-#'   Set \code{includeAll = FALSE} to restrict to the standard test file only.
+#'   includes the example and regression test files that reference this analysis.
+#'   Set \code{includeAll = FALSE} to restrict to files named for the analysis.
 #'
 #' @return Invisibly returns a \code{jaspAgentTestResults} object. See \code{\link{agentTestAll}}
 #'   for the full description of fields.
@@ -103,6 +104,7 @@ agentTestAnalysis <- function(name, logFile = NULL, includeAll = TRUE) {
 
   modulePath <- getModulePathFromRFunction(name)
   filesToTest <- getTestFilesMatchingName(name, modulePath, includeAll = includeAll)
+  startMessagesFile(logFile)
 
   envirValue <- Sys.getenv("NOT_CRAN")
   Sys.setenv("NOT_CRAN" = "true")
@@ -114,13 +116,8 @@ agentTestAnalysis <- function(name, logFile = NULL, includeAll = TRUE) {
 
   allResults <- list()
   allResults[[basename(modulePath)]] <- runTestsQuietly(function() {
-    testthat:::test_files(
-      test_paths   = filesToTest,
-      test_dir     = testDir,
-      reporter     = agentTestReporter(),
-      test_package = NULL
-    )
-  })
+    runAnalysisTests(testDir, filesToTest, agentTestReporter())
+  }, messages = agentMessagesFile(logFile))
 
   finishAgentTestRun(allResults, modulePath, logFile)
 }
@@ -136,6 +133,12 @@ finishAgentTestRun <- function(allResults, modulePaths, logFile) {
   invisible(result)
 }
 
+
+# The analyses can repeat the same message hundreds of times, so they go to a file next to the log.
+agentMessagesFile <- function(logFile) paste0(tools::file_path_sans_ext(logFile), "-messages.txt")
+
+# Empties the file, which an earlier run with the same log file can have filled. Every module of a run adds to it.
+startMessagesFile <- function(logFile) invisible(file.create(agentMessagesFile(logFile), showWarnings = FALSE))
 
 agentTestReporter <- function() {
   if ("LlmReporter" %in% getNamespaceExports("testthat"))
@@ -167,9 +170,10 @@ agentSnapshotReviews <- function(modulePaths, tests) {
 #'
 #' @param testFun A zero-argument function that runs tests (e.g.,
 #'   \code{function() testthat::test_dir(...)}).
+#' @param messages Optional file to add the messages to, instead of printing them.
 #' @return The test results, or a module-level error with its message.
 #' @keywords internal
-runTestsQuietly <- function(testFun) {
+runTestsQuietly <- function(testFun, messages = NULL) {
   # Agent tools may set cli.spinner = FALSE, which cli::get_spinner() rejects.
   oldSpinner <- getOption("cli.spinner")
   if (!is.null(oldSpinner) && !is.character(oldSpinner) && !is.list(oldSpinner))
@@ -186,7 +190,7 @@ runTestsQuietly <- function(testFun) {
   tryCatch(
     withCallingHandlers({
       invisible(utils::capture.output(
-        env$res <- testFun(),
+        env$res <- if (is.null(messages)) testFun() else withMessagesInFile(messages, testFun()),
         type = "output"
       ))
     }, warning = function(w) {
@@ -202,6 +206,15 @@ runTestsQuietly <- function(testFun) {
   env$res
 }
 
+
+# testthat 3.3.2 counts errors in the data frame but drops them from its result column.
+# Keep the original conditions for the failure list and JSON log.
+agentTestDataFrame <- function(res) {
+  df <- as.data.frame(res)
+  if (inherits(res, "testthat_results"))
+    df$result <- lapply(res, `[[`, "results")
+  df
+}
 
 #' Build a rich S3 result object from raw test results.
 #' @keywords internal
@@ -235,7 +248,7 @@ buildAgentTestResult <- function(allResults, logFile) {
       next
     }
 
-    df <- as.data.frame(res)
+    df <- agentTestDataFrame(res)
     totalFail  <- totalFail  + sum(df$failed)
     totalWarn  <- totalWarn  + sum(df$warning)
     totalSkip  <- totalSkip  + sum(df$skipped)
@@ -347,27 +360,31 @@ print.jaspAgentTestResults <- function(x, ...) {
   if (length(x$errorModules) > 0) {
     cat("\nMODULE ERRORS:\n")
     for (nm in names(x$errorModules)) {
-      cat(sprintf("  %s: %s\n", nm, x$errorModules[[nm]]))
+      cat(sprintf("  %s: %s\n", nm, shorten(x$errorModules[[nm]], 2000L)))
     }
   }
 
   if (nrow(x$failures) > 0) {
     cat("\nFAILURES:\n")
     # Show one line per failed test (not per expectation) using compact message
-    seen <- character()
-    for (i in seq_len(nrow(x$failures))) {
-      row <- x$failures[i, ]
-      key <- paste(row$module, row$file, row$test, sep = "::")
-      if (key %in% seen) next
-      seen <- c(seen, key)
-      msg1 <- strsplit(row$message, "\n", fixed = TRUE)[[1]][1]
-      cat(sprintf("  [%s] %s :: %s\n    %s\n", row$module, row$file, row$test, msg1))
-    }
+    tests <- x$failures[!duplicated(x$failures[c("module", "file", "test")]), ]
+    shown <- utils::head(tests, 20L)
+    # testthat puts the classes of an error on a line before its message, unless it comes from stop("...")
+    msg1  <- sub("^<[^>\n]*condition>\n", "", shown$message)
+    msg1  <- shorten(sub("\n.*", "", msg1), 300L)
+    cat(sprintf("  [%s] %s :: %s\n    %s\n", shown$module, shown$file, shown$test, msg1), sep = "")
+
+    rest  <- table(tests$file[-seq_len(nrow(shown))])
+    if (length(rest) > 0)
+      cat(sprintf("  ... %d more failed tests, all in x$failures: %s\n", sum(rest),
+                  shorten(paste0(names(rest), " (", rest, ")", collapse = ", "), 500L)))
   }
 
   for (module in names(x$snapshotReviews))
     cat(sprintf("\nSnapshot review (%s): %s\n", module, x$snapshotReviews[[module]]))
   cat(sprintf("\nDetails: %s\n", x$logFile))
+  if (isTRUE(file.size(agentMessagesFile(x$logFile)) > 0))
+    cat(sprintf("Messages of the analyses: %s\n", agentMessagesFile(x$logFile)))
   invisible(x)
 }
 
@@ -392,7 +409,7 @@ writeAgentTestLog <- function(allResults, logFile, snapshotReviews = list()) {
       next
     }
 
-    df <- as.data.frame(res)
+    df <- agentTestDataFrame(res)
     tests <- list()
 
     for (i in seq_len(nrow(df))) {

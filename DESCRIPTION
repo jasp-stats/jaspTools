@@ -19,6 +19,7 @@ Imports:
   jaspSyntax (>= 1.4.2),
   jsonlite,
   lifecycle,
+  methods,
   pkgload,
   R6,
   remotes,
@@ -30,9 +31,11 @@ Imports:
   withr
 Suggests:
   ggplot2,
-  jaspBase
+  jaspBase,
+  jaspGraphs
 Remotes:
   jasp-stats/jaspBase,
+  jasp-stats/jaspGraphs,
   jasp-stats/jaspSyntax@development
 Roxygen: list(markdown = TRUE)
 Config/roxygen2/version: 8.1.0

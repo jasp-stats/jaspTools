@@ -241,3 +241,24 @@ test_that("an empty review leaves the directory for future snapshots available",
   expect_error(reviewSnapshots(module, output = root, open = FALSE), "outside the _snaps directory")
   expect_false(file.exists(root))
 })
+
+test_that("acceptSnapshots accepts only the named snapshots, with their plot structure", {
+  module <- localSnapshotDecisionModule()
+  folder <- file.path(module, "tests/testthat/_snaps/demo")
+  writeLines("{}", file.path(folder, "a.table.new.json"))
+  for (name in c("b", "c")) {
+    writeLines("old SVG", file.path(folder, paste0(name, ".svg")))
+    writeLines("new SVG", file.path(folder, paste0(name, ".new.svg")))
+    writeBin(as.raw(0:9), file.path(folder, "reference_plotobject", paste0(name, ".rds")))
+  }
+  writeBin(as.raw(1:10), file.path(folder, "reference_plotobject/b.new.rds"))
+
+  for (call in list(quote(acceptSnapshots(modulePath = module)), quote(acceptSnapshots("demo/other.svg", module))))
+    expect_error(eval(call), "Pending: demo/a.table.json, demo/b.svg, demo/c.svg")
+
+  expect_identical(acceptSnapshots(c("demo/b.svg", "demo/c.svg"), module)$status, c("accepted", "accepted"))
+  expect_identical(readLines(file.path(folder, "b.svg")), "new SVG")
+  expect_identical(readBin(file.path(folder, "reference_plotobject/b.rds"), "raw", 10), as.raw(1:10))
+  expect_false(file.exists(file.path(folder, "reference_plotobject/c.rds"))) # outdated, as in the review page
+  expect_identical(snapshotReviewIds(module), "demo/a.table.json")
+})
