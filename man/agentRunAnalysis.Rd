@@ -30,11 +30,14 @@ file gives the data.}
 
 \item{analysis}{Which analysis of \code{jaspFile}: its position or its name.}
 
-\item{syntax}{Optional call of the R wrapper of an analysis, as in \code{\link[=runAnalysisSyntax]{runAnalysisSyntax()}}.}
+\item{syntax}{Optional call of the R wrapper of an analysis, as in \code{\link[=runAnalysisSyntax]{runAnalysisSyntax()}}. The data are
+given in this call, or come from \code{jaspFile}.}
 
-\item{plotDir}{Optional folder to save the plots in as PNG files, to look at them.}
+\item{plotDir}{Optional folder to save the plots in as PNG files, to look at them. Files that are already in
+the folder are kept.}
 
-\item{show}{Print only the elements with this text in their title or path, for example \code{"descriptives"}.}
+\item{show}{Print only the elements with this text in their path, their title or the title of a container they
+are in, for example \code{"descriptives"}. With several texts, the elements that have any of them.}
 
 \item{maxRows}{How many rows of each table to print.}
 

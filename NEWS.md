@@ -7,11 +7,12 @@
 
 * New `agentRunAnalysis()` runs an analysis for an agent or a script: it opens no
   browser, writes no HTML, and prints the status, errors, tables and plots with their
-  path in the results as short text. `plotDir` saves the plots as PNG files. The text
-  stays below about 8,000 characters (`maxChars`), however large the output is, and
-  `show` prints single elements.
+  path in the results as short text. `plotDir` saves the plots as PNG files and keeps
+  those of earlier runs. The text stays below about 8,000 characters (`maxChars`),
+  however large the output is, and `show` prints single elements.
 * `agentTestAll()` and `agentTestAnalysis()` write the messages of the analyses to a file
-  next to the log, and print at most 20 failed tests.
+  next to the log, also with the second edition of testthat, and print at most 20
+  failed tests.
 * New `acceptSnapshots()` accepts named snapshots without the review page, for an agent
   that is explicitly asked to accept changes.
 * `agentTestAnalysis()` and `testAnalysis()` also find the regression tests of an

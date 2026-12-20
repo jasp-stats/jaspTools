@@ -139,6 +139,11 @@ runQuietly <- function(fun, args, quiet) {
     warning = function(w) {
       if (!whileParsingOptions(sys.calls()))
         invokeRestart("muffleWarning")
+    },
+    message = function(m) {
+      # The second edition of testthat discards messages before they reach the file of withMessagesInFile()
+      if (sink.number(type = "message") != 2L && insideTestEnvironment() && testthat::edition_get() < 3)
+        cat(conditionMessage(m), file = stderr())
     }
   )
 }
@@ -319,6 +324,10 @@ moduleSourceFiles <- function(modulePath) {
 initializeCoreJaspPackages <- function() {
   if (!requireNamespace("jaspBase", quietly = TRUE))
     stop("Install jaspBase before running an analysis.", call. = FALSE)
+
+  # As in JASP, whose engine attaches jaspBase: several modules use its functions without importing them
+  if (!"package:jaspBase" %in% search())
+    suppressPackageStartupMessages(attachNamespace("jaspBase"))
 }
 
 # jaspBase 0.20.6 gives the results of a run in R with the plain column names, and runs the analysis of a module without

@@ -151,13 +151,21 @@ test_that("plots are saved as files, named by their place in the results", {
   expect_named(files, "resources/_0_t1.png")
   expect_identical(readLines(files), "a png")
 
+  # an earlier result keeps its file when the folder is used again
+  writeLines("another png", file.path(from, "resources", "_1_t2.png"))
+  again <- saveResultPlots("resources/_1_t2.png", file.path(from, "plots"), from)
+  expect_identical(basename(c(files, again)), c("plot-1.png", "plot-2.png"))
+  expect_identical(c(readLines(files), readLines(again)), c("a png", "another png"))
+
   x <- agentResults(myPlot = list(title = "Plot", data = "resources/_0_t1.png", width = 480, height = 320))
   attr(x, "plotFiles") <- files
   expect_true(paste0("  saved: ", files) %in% capture.output(print(x)))
 })
 
 test_that("arguments that contradict each other are refused", {
-  expect_error(agentRunAnalysis(options = list(a = 1), syntax = f()), "not both")
+  expect_error(agentRunAnalysis(options = list(a = 1), syntax = f()), "leave out")
+  expect_error(agentRunAnalysis(dataset = "debug.csv", syntax = f()), "leave out")
+  expect_error(agentRunAnalysis(datasets = list(a = "debug.csv"), syntax = f()), "leave out")
   expect_error(agentRunAnalysis(options = list(a = 1), jaspFile = "a.jasp"), "leave out")
   expect_error(agentRunAnalysis(dataset = "debug.csv", jaspFile = "a.jasp"), "leave out")
 })
@@ -170,9 +178,9 @@ test_that("pinned environments can skip the update check", {
   local_mocked_bindings(.isSetupComplete = function() TRUE,
                         .checkUpdatesJaspCorePkgs = function() message("checking"))
   withr::local_options(jaspTools.checkUpdates = FALSE)
-  expect_silent(.onAttach(NULL, "jaspTools"))
+  expect_silent(jaspTools:::.onAttach(NULL, "jaspTools"))
   options(jaspTools.checkUpdates = TRUE)
-  expect_message(.onAttach(NULL, "jaspTools"), "checking")
+  expect_message(jaspTools:::.onAttach(NULL, "jaspTools"), "checking")
 })
 
 test_that("targeted runs select literal filenames and return failed expectations", {
@@ -200,4 +208,172 @@ test_that("regression and legacy example tests are found by analysis", {
   expect_setequal(getTestFilesMatchingName("Correlation", modulePath),
                   c("test-regression-correlation.R", "test-regression-issue-123.R", "test-example-Old.R"))
   expect_identical(getTestFilesMatchingName("Correlation", modulePath, includeAll = FALSE), "test-regression-correlation.R")
+})
+
+test_that("regression tests are found by their calls, not by their layout or comments", {
+  testsDir <- file.path(withr::local_tempdir(), "tests", "testthat")
+  dir.create(testsDir, recursive = TRUE)
+  add <- function(file, ...) writeLines(c(...), file.path(testsDir, file))
+  add("test-regression-lines.R", "results <- jaspTools::runAnalysis( # the analysis", "  'Correlation', data, options)")
+  add("test-regression-named.R", 'runAnalysis(name = "Correlation", options = options)')
+  add("test-regression-comment.R", '# runAnalysis("Correlation", data, options)', 'runAnalysis("Other", data, options)')
+  add("test-regression-broken.R", 'runAnalysis("Correlation", data, options', "x <- }")
+
+  expect_setequal(getTestFilesMatchingName("Correlation", dirname(dirname(testsDir))),
+                  paste0("test-regression-", c("lines", "named", "broken"), ".R"))
+})
+
+test_that("an error without a message does not stop the summary", {
+  for (error in list(TRUE, list(type = "badData", errorMessage = ""))) {
+    x   <- agentResults(tables = manyElements(200, mockTable(list(), error = error)))
+    out <- capture.output(print(x))
+    expect_true("  ERROR: (no message)" %in% out)
+    expect_match(out, "ERROR in [0-9]+ of them: \\(no message\\)", all = FALSE)
+  }
+})
+
+test_that("also the first element stays below the limit", {
+  x   <- agentResults(myTable = mockTable(rep(list(list(var = "a", p = 0.5)), 10000)))
+  out <- capture.output(print(x, maxRows = 10000))
+  expect_lt(sum(nchar(out) + 1), 8200)
+  expect_match(out, "[0-9]+ more lines. Increase maxChars", all = FALSE)
+  expect_length(capture.output(print(x, maxRows = 10000, maxChars = Inf)), 10004L)
+
+  long <- mockTable(list(list(var = "a", p = 0.5)))
+  long$schema$fields[[1]]$name <- strrep("column", 2000)
+  expect_lt(sum(nchar(capture.output(print(agentResults(long = long)))) + 1), 8200)
+})
+
+test_that("only HTML tags are removed from the text", {
+  expect_identical(htmlToText("<group>"), "<group>")
+  expect_identical(htmlToText("a <b and c> d"), "a <b and c> d")
+  expect_identical(htmlToText("<em>p</em><sub>adj</sub> &lt; .05"), "padj < .05")
+  expect_identical(htmlToText("<div class=stack-trace>f(x)</div><a href=\"x.html\">link</a><BR/>"), "f(x)\nlink")
+
+  out <- capture.output(print(agentResults(myTable = mockTable(list(list(var = "<group>", p = 1))))))
+  expect_match(out, "^ *<group> +1$", all = FALSE)
+})
+
+test_that("show finds titles of containers, the end of long titles, and several texts", {
+  plots <- manyElements(2, list(title = paste(strrep("long ", 30), "ending"), data = "1.png", width = 1, height = 1))
+  plots$title <- "Distribution Plots"
+  x     <- agentResults(plots = plots, first = mockTable(list()), second = mockTable(list()))
+  shown <- function(show) sum(startsWith(capture.output(print(x, show = show)), "["))
+
+  expect_identical(shown("distribution plots"), 2L)
+  expect_identical(shown("ending"), 2L)
+  expect_identical(shown(c("$first", "$second")), 2L)
+  expect_match(capture.output(print(x, show = c("none", "nothing"))), 'No element has "none" or "nothing"', all = FALSE)
+})
+
+test_that("maxChars = Inf prints all notes, and the printed paths are R code", {
+  notes <- lapply(1:7, function(i) list(symbol = "", text = paste("note", i)))
+  x     <- agentResults(`a\`b c` = mockTable(list(list(var = "a", p = 1)), notes))
+  expect_true("  note 7" %in% capture.output(print(x, maxChars = Inf)))
+
+  results <- x
+  path    <- sub(".*\"  ", "", grep("^\\[table\\]", capture.output(print(x)), value = TRUE))
+  expect_identical(eval(str2lang(path)), x$results[[3]])
+})
+
+test_that("an analysis can use jaspBase without importing it, as in JASP", {
+  skip_if_not_installed("jaspBase")
+  if ("package:jaspBase" %in% search())
+    detach("package:jaspBase", character.only = TRUE)
+  else
+    withr::defer(detach("package:jaspBase", character.only = TRUE))
+
+  expect_silent(initializeCoreJaspPackages())
+  expect_true("package:jaspBase" %in% search())
+  expect_silent(initializeCoreJaspPackages())
+})
+
+test_that("messages of an analysis reach the file in both editions of testthat", {
+  for (edition in 2:3) {
+    testthat::local_edition(edition)
+    path <- withr::local_tempfile()
+    withMessagesInFile(path, runQuietly(function() message("from the analysis"), list(), quiet = TRUE))
+    expect_identical(readLines(path), "from the analysis")
+  }
+})
+
+test_that("a log file that is used again has only the messages of the last run", {
+  module <- file.path(withr::local_tempdir(), "jaspTest")
+  dir.create(file.path(module, "tests", "testthat"), recursive = TRUE)
+  local_mocked_bindings(getModulePathFromRFunction = function(...) module, getModulePathsForTesting = function() module)
+  log <- withr::local_tempfile(fileext = ".json")
+
+  for (run in list(agentTestAll, function(logFile) agentTestAnalysis("demo", logFile))) {
+    for (text in c("first", "second")) {
+      writeLines(sprintf('test_that("demo", { cat("%s\\n", file = stderr()); expect_true(TRUE) })', text),
+                 file.path(module, "tests", "testthat", "test-demo.R"))
+      capture.output(run(logFile = log))
+    }
+    expect_identical(readLines(agentMessagesFile(log)), "second")
+  }
+})
+
+test_that("the failure list shows the message of every kind of error", {
+  failures <- data.frame(module = "jaspTest", file = "test-a.R", test = paste("test", 1:3),
+                         message = c("<Rcpp::exception/C++Error/error/condition>\nError: no such option\nmore", "Error: plain", "1 is not 2\nmore"))
+  x <- structure(list(summary = list(fail = 1L, error = 2L, warn = 0L, skip = 0L, pass = 0L, time = 1), failures = failures,
+                      logFile = withr::local_tempfile(fileext = ".json")), class = "jaspAgentTestResults")
+  out <- capture.output(print(x))
+  expect_true(all(c("    Error: no such option", "    Error: plain", "    1 is not 2") %in% out))
+})
+
+test_that("a run prints its results, opens no browser, and view() shows its plots", {
+  root <- withr::local_tempdir()
+  html <- withr::local_tempdir()
+  page <- withr::local_tempdir()
+  plot <- "resources/_0_t1.png"
+  dir.create(file.path(root, "resources"))
+  writeLines("a png", file.path(root, plot))
+  writeLines("<html><body></body></html>", file.path(html, "index-jasp.html"))
+
+  local_mocked_bindings(.fromRCPP = function(...) list(root = root), .package = "jaspBase")
+  local_mocked_bindings(initAnalysisRuntime = function(...) NULL, hasModuleDirs = function() FALSE,
+                        getTempOutputLocation = function(dir = NULL) page,
+                        getPkgOption = function(name, ...) switch(name, html.dir = html, view.in.rstudio = FALSE))
+  opened <- character()
+  withr::local_options(browser = function(url) opened <<- c(opened, url))
+
+  # what jaspBase::runWrappedAnalysis() gives
+  run <- function() {
+    .setInternal("state", list(figures = stats::setNames(list(list()), plot)))
+    content <- list(status = "complete", results = list(
+      myTable = mockTable(list(list(var = "a", p = 0.5))),
+      myPlot  = list(title = "Plot", data = plot, width = 480, height = 320)))
+    structure(list(), json = as.character(jsonlite::toJSON(content, auto_unbox = TRUE)))
+  }
+  out <- capture.output(results <- agentRunAnalysis(syntax = run(), plotDir = file.path(page, "saved")))
+
+  expect_length(opened, 0L)
+  expect_identical(out[1], "== Analysis Results == status: complete")
+  expect_match(out, "^ *a +0.5$", all = FALSE)
+  expect_match(out, "  saved: .*/saved/plot-1.png$", all = FALSE)
+  expect_identical(readLines(attr(results, "plotFiles")), "a png")
+
+  view(results)
+  expect_length(opened, 1L)
+  expect_identical(readLines(file.path(dirname(opened), plot)), "a png")
+  expect_match(paste(readLines(opened, warn = FALSE), collapse = ""), plot, fixed = TRUE)
+})
+
+test_that("agentRunAnalysis runs an analysis of an installed module", {
+  skip_on_cran()
+  skip_if_not(jaspTools:::.isSetupComplete(), "jaspTools is not configured")
+  skip_if_not_installed("jaspDescriptives")
+
+  before  <- list.files(tempdir(), "^messages-")
+  plotDir <- withr::local_tempdir()
+  data    <- data.frame(x = 1:20 / 2)
+  out     <- capture.output(results <- agentRunAnalysis(
+    syntax = jaspDescriptives::Descriptives(data = data, variables = ~ x, distributionPlots = TRUE), plotDir = plotDir))
+
+  expect_identical(results$status, "complete")
+  expect_equal(results$results$stats$data[[1]]$MeanArithmetic, 5.25)
+  expect_match(out, "results$results$stats", fixed = TRUE, all = FALSE)
+  expect_identical(readBin(attr(results, "plotFiles")[[1]], "raw", 4), as.raw(c(0x89, 0x50, 0x4e, 0x47)))
+  expect_identical(list.files(tempdir(), "^messages-"), before)
 })

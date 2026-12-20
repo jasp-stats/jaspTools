@@ -234,11 +234,11 @@ getTestFilesMatchingName <- function(name, modulePath, includeAll = TRUE) {
     sourceFiles <- testFiles[grepl("^test-(library|verified|other|regression|example)-.*\\.[rR]$", testFiles)]
     sourceFiles <- setdiff(sourceFiles, matchedFiles)
     escapedName <- gsub("([][{}()+*^$|\\\\?.])", "\\\\\\1", name)
-    pattern <- paste0('runAnalysis\\(\\s*["\']', escapedName, '["\']|',
-                      'test_that\\(\\s*["\']', escapedName, '( \\(analysis [0-9]+\\))? (results match|runs without error)["\']')
+    pattern <- paste0('runAnalysis\\s*\\(\\s*(name\\s*=\\s*)?["\']', escapedName, '["\']|',
+                      'test_that\\s*\\(\\s*(desc\\s*=\\s*)?["\']', escapedName, '( \\(analysis [0-9]+\\))? (results match|runs without error)["\']')
     for (ef in sourceFiles) {
       content <- readLines(file.path(testsDir, ef), warn = FALSE)
-      if (any(grepl(pattern, content)))
+      if (any(grepl(name, content, fixed = TRUE)) && grepl(pattern, codeWithoutComments(content)))
         matchedFiles <- c(matchedFiles, ef)
     }
   }
@@ -249,6 +249,14 @@ getTestFilesMatchingName <- function(name, modulePath, includeAll = TRUE) {
   }
 
   return(matchedFiles)
+}
+
+# The code of a test file as one string. Code that R cannot parse keeps its comments: such a file is still selected, so
+# that testthat reports the error.
+codeWithoutComments <- function(lines) {
+  tokens <- tryCatch(utils::getParseData(parse(text = lines, keep.source = TRUE)), error = function(e) NULL)
+  if (is.null(tokens)) return(paste(lines, collapse = "\n"))
+  paste(tokens$text[tokens$terminal & tokens$token != "COMMENT"], collapse = " ")
 }
 
 printSuccessFailureModules <- function(testResults) {

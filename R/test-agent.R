@@ -41,6 +41,7 @@
 agentTestAll <- function(logFile = NULL) {
   if (is.null(logFile))
     logFile <- tempfile(pattern = "jasp-test-results-", tmpdir = dirname(tempdir()), fileext = ".json")
+  unlink(agentMessagesFile(logFile), expand = FALSE) # of an earlier run with the same log file
 
   envirValue <- Sys.getenv("NOT_CRAN")
   Sys.setenv("NOT_CRAN" = "true")
@@ -100,6 +101,7 @@ agentTestAnalysis <- function(name, logFile = NULL, includeAll = TRUE) {
   preserveSnapshotReferences(environment())
   if (is.null(logFile))
     logFile <- tempfile(pattern = paste0("jasp-test-", name, "-"), tmpdir = dirname(tempdir()), fileext = ".json")
+  unlink(agentMessagesFile(logFile), expand = FALSE) # of an earlier run with the same log file
 
   modulePath <- getModulePathFromRFunction(name)
   filesToTest <- getTestFilesMatchingName(name, modulePath, includeAll = includeAll)
@@ -364,7 +366,9 @@ print.jaspAgentTestResults <- function(x, ...) {
     # Show one line per failed test (not per expectation) using compact message
     tests <- x$failures[!duplicated(x$failures[c("module", "file", "test")]), ]
     shown <- utils::head(tests, 20L)
-    msg1  <- shorten(sub("\n.*", "", shown$message), 300L)
+    # testthat puts the classes of an error on a line before its message, unless it comes from stop("...")
+    msg1  <- sub("^<[^>\n]*condition>\n", "", shown$message)
+    msg1  <- shorten(sub("\n.*", "", msg1), 300L)
     cat(sprintf("  [%s] %s :: %s\n    %s\n", shown$module, shown$file, shown$test, msg1), sep = "")
 
     rest  <- table(tests$file[-seq_len(nrow(shown))])

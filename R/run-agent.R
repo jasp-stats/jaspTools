@@ -14,9 +14,12 @@
 #'   run with the data and options saved in it, as in [runAnalysisFromJaspFile()]. With `syntax`, the
 #'   file gives the data.
 #' @param analysis Which analysis of `jaspFile`: its position or its name.
-#' @param syntax Optional call of the R wrapper of an analysis, as in [runAnalysisSyntax()].
-#' @param plotDir Optional folder to save the plots in as PNG files, to look at them.
-#' @param show Print only the elements with this text in their title or path, for example `"descriptives"`.
+#' @param syntax Optional call of the R wrapper of an analysis, as in [runAnalysisSyntax()]. The data are
+#'   given in this call, or come from `jaspFile`.
+#' @param plotDir Optional folder to save the plots in as PNG files, to look at them. Files that are already in
+#'   the folder are kept.
+#' @param show Print only the elements with this text in their path, their title or the title of a container they
+#'   are in, for example `"descriptives"`. With several texts, the elements that have any of them.
 #' @param maxRows How many rows of each table to print.
 #' @param maxChars How many characters to print, approximately. `Inf` prints everything in full, except for
 #'   the rows beyond `maxRows`.
@@ -41,12 +44,12 @@
 agentRunAnalysis <- function(name, dataset = NULL, options, datasets = NULL, jaspFile = NULL, analysis = 1L,
                              syntax, plotDir = NULL, show = NULL, maxRows = 10L, maxChars = 8000L) {
   fromFile <- !is.null(jaspFile)
-  if (!missing(syntax) && !missing(options))
-    stop("Give either `syntax` or `options`, not both", call. = FALSE)
+  if (!missing(syntax) && (!missing(options) || !is.null(dataset) || !is.null(datasets)))
+    stop("`syntax` gives the options and the data (or `jaspFile` the data), so leave out `options`, `dataset` and `datasets`", call. = FALSE)
   if (fromFile && (!missing(options) || !is.null(dataset) || !is.null(datasets)))
     stop("`jaspFile` gives the data and the options, so leave out `options`, `dataset` and `datasets`", call. = FALSE)
 
-  messages <- tempfile("messages-")
+  messages <- withr::local_tempfile(pattern = "messages-")
   results <- withMessagesInFile(messages, {
     if (!missing(syntax))
       runAnalysisSyntax(syntax, jaspFile = jaspFile, view = FALSE, quiet = TRUE)
@@ -99,19 +102,19 @@ print.jaspAgentRunResults <- function(x, show = NULL, maxRows = 10L, maxChars = 
 
   elements <- describeResultElements(x$results, "results$results", attr(x, "plotFiles"), maxRows, cut = is.finite(maxChars))
   if (!is.null(show)) {
-    matches  <- function(element) any(grepl(tolower(show), tolower(c(element$path, element$title)), fixed = TRUE))
+    matches  <- function(element) any(unlist(lapply(tolower(show), grepl, tolower(element$searched), fixed = TRUE)))
     elements <- Filter(matches, elements)
-    if (!length(elements)) cat("No element has \"", show, "\" in its title or path.\n", sep = "")
+    if (!length(elements)) cat("No element has \"", paste(show, collapse = "\" or \""), "\" in its title or path.\n", sep = "")
   }
 
   shown <- fitsInto(elements, maxChars)
-  for (element in elements[shown]) cat("", element$text, sep = "\n")
+  for (element in elements[shown]) cat("", cutLines(element$text, maxChars), sep = "\n")
   printOmittedElements(elements[!shown])
   invisible(x)
 }
 
 # Which elements to print with at most `maxChars` characters: the first of each kind in every container, then the
-# second ones, and so on, as long as they fit. One element is always printed.
+# second ones, and so on, as long as they fit. One element is always printed, if necessary cut by cutLines().
 fitsInto <- function(elements, maxChars) {
   size  <- vapply(elements, function(element) sum(nchar(element$text) + 1), 0)
   if (sum(size) <= maxChars) return(rep(TRUE, length(elements)))
@@ -124,6 +127,15 @@ fitsInto <- function(elements, maxChars) {
       shown[i] <- TRUE
   }
   shown
+}
+
+# The first lines of `text` with at most `maxChars` characters, but at least the start of its first line.
+cutLines <- function(text, maxChars) {
+  fits <- cumsum(nchar(text) + 1) <= maxChars
+  if (all(fits)) return(text)
+
+  fits[1L] <- TRUE
+  c(shorten(text[fits], maxChars), if (!all(fits)) paste0("  ... ", sum(!fits), " more lines. Increase maxChars to print them"))
 }
 
 printOmittedElements <- function(elements) {
@@ -140,24 +152,27 @@ printOmittedElements <- function(elements) {
 
   errors <- sort(table(unlist(lapply(elements, `[[`, "error"))), decreasing = TRUE)
   for (message in utils::head(names(errors), 5L))
-    cat("  ERROR in ", errors[[message]], " of them: ", message, "\n", sep = "")
+    cat("  ERROR in ", errors[[message]], " of them: ", shorten(message, 200L), "\n", sep = "")
   if (length(errors) > 5L)
     cat("  and ", length(errors) - 5L, " other errors\n", sep = "")
 }
 
-# A flat list with every table, plot and text below `elements`: its type, title, path, error, and the text to print.
-describeResultElements <- function(elements, path, plotFiles, maxRows, cut = TRUE) {
+# A flat list with every table, plot and text below `elements`: its type, path, error, the text to print, and the texts
+# that `show` searches: its path, its title and the titles of the containers it is in.
+describeResultElements <- function(elements, path, plotFiles, maxRows, cut = TRUE, containers = character()) {
   limit <- function(x, max) if (cut) shorten(x, max) else x
   out   <- list()
   for (name in setdiff(names(elements), c(".meta", "name", "errorMessage"))) {
     element <- elements[[name]]
     if (!is.list(element)) next
-    at    <- paste0(path, "$", if (make.names(name) == name) name else paste0("`", name, "`"))
-    title <- limit(htmlToText(element[["title"]]), 80L)
+    at    <- paste0(path, "$", deparse(as.name(name), backtick = TRUE))
+    full  <- htmlToText(element[["title"]])
+    title <- limit(full, 80L)
     error <- element[["error"]] # exact, because plots also have fields that start with "error"
     error <- if (is.list(error) || isTRUE(error)) limit(htmlToText(if (is.list(error)) error$errorMessage), 500L)
+    if (identical(error, "")) error <- "(no message)"
     inner <- if (!is.null(element[["collection"]]))
-      describeResultElements(element[["collection"]], paste0(at, "$collection"), plotFiles, maxRows, cut)
+      describeResultElements(element[["collection"]], paste0(at, "$collection"), plotFiles, maxRows, cut, c(containers, full))
 
     if (!is.null(inner) && is.null(error)) {
       out <- c(out, inner)
@@ -173,20 +188,20 @@ describeResultElements <- function(elements, path, plotFiles, maxRows, cut = TRU
       paste0("[", type, "] ", if (nzchar(title)) paste0("\"", title, "\"  "), at),
       if (!is.null(error)) paste0("  ERROR: ", error),
       switch(type,
-        table = describeResultTable(element, maxRows, limit, maxWidth = if (cut) 200L else Inf),
+        table = describeResultTable(element, maxRows, limit, maxWidth = if (cut) 200L else Inf, maxNotes = if (cut) 5L else Inf),
         text  = limit(htmlToText(element[["rawtext"]]), 500L),
         plot  = if (length(file) && !is.na(file)) paste0("  saved: ", file))
     )
-    out <- c(out, list(list(type = type, title = title, name = name, parent = path, path = at, error = error, text = text)), inner)
+    out <- c(out, list(list(type = type, name = name, parent = path, error = error, text = text, searched = c(at, full, containers))), inner)
   }
   out
 }
 
-describeResultTable <- function(table, maxRows, limit, maxWidth) {
+describeResultTable <- function(table, maxRows, limit, maxWidth, maxNotes) {
   rows    <- table[["data"]]
   columns <- vapply(table[["schema"]]$fields, `[[`, "", "name")
   notes   <- vapply(table[["footnotes"]], function(note) trimws(paste(htmlToText(note$symbol), htmlToText(note$text))), "")
-  notes   <- c(limit(utils::head(notes, 5L), 300L), if (length(notes) > 5L) paste("...", length(notes) - 5L, "more notes"))
+  notes   <- c(limit(utils::head(notes, maxNotes), 300L), if (length(notes) > maxNotes) paste("...", length(notes) - maxNotes, "more notes"))
   if (!length(rows) || !length(columns))
     return(paste0("  ", c("(no rows)", notes)))
 
@@ -194,14 +209,12 @@ describeResultTable <- function(table, maxRows, limit, maxWidth) {
   cells <- lapply(columns, function(column) format(c(column, vapply(shown, function(row) limit(cellText(row[[column]]), 40L), ""))))
   fits  <- cumsum(nchar(vapply(cells, `[[`, "", 1L), "width") + 1L) <= maxWidth
   fits[1L] <- TRUE
-  c(
-    trimws(paste0("  ", do.call(paste, cells[fits])), "right"),
-    paste0("  ", c(
-      if (length(rows) > length(shown)) paste("...", length(rows) - length(shown), "more rows"),
-      if (!all(fits)) paste0("... ", sum(!fits), " more columns: ", limit(paste(columns[!fits], collapse = ", "), 200L)),
-      notes
-    ), recycle0 = TRUE)
+  below <- c(
+    if (length(rows) > length(shown)) paste("...", length(rows) - length(shown), "more rows"),
+    if (!all(fits)) paste0("... ", sum(!fits), " more columns: ", limit(paste(columns[!fits], collapse = ", "), 200L)),
+    notes
   )
+  c(trimws(paste0("  ", do.call(paste, cells[fits])), "right"), if (length(below)) paste0("  ", below))
 }
 
 cellText <- function(value) {
@@ -214,20 +227,29 @@ cellText <- function(value) {
 
 shorten <- function(x, max) ifelse(nchar(x) > max, paste0(substr(x, 1L, max - 3L), "..."), x)
 
+# The HTML tags that analyses use, with their attributes. Other text in angle brackets can be the name of a column or
+# a level, which the results hold as it is.
+htmlTag <- paste0("</?(a|b|br|center|code|div|em|font|h[1-6]|hr|i|img|li|ol|p|pre|small|span|strong|sub|sup|table|tbody|td|th|thead|tr|tt|u|ul)",
+                  "(\\s+[a-z-]+\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s\"'>]+))*\\s*/?>")
+
 htmlToText <- function(x) {
   x <- gsub("<br ?/?>|</div>|</p>|</li>", "\n", paste(x, collapse = ""))
-  x <- gsub("<[A-Za-z/][^>]*>", "", x)
+  x <- gsub(htmlTag, "", x, perl = TRUE, ignore.case = TRUE)
   for (entity in list(c("&nbsp;", " "), c("&lt;", "<"), c("&gt;", ">"), c("&quot;", "\""), c("&#39;", "'"), c("&amp;", "&")))
     x <- gsub(entity[1L], entity[2L], x, fixed = TRUE)
   trimws(x)
 }
 
 # The PNG files of the plots, as JASP draws them, by the name of each plot in the results. R deletes the originals when
-# it ends.
+# it ends. The numbers continue after those in the folder, so that the files of an earlier run stay as they are.
 saveResultPlots <- function(plots, plotDir, from = getTempOutputLocation("html")) {
   plots <- plots[file.exists(file.path(from, plots))]
   dir.create(plotDir, recursive = TRUE, showWarnings = FALSE)
-  files <- file.path(normalizePath(plotDir, winslash = "/", mustWork = TRUE), sprintf("plot-%d.png", seq_along(plots)))
-  file.copy(file.path(from, plots), files, overwrite = TRUE)
-  stats::setNames(files, plots)
+  taken  <- list.files(plotDir, "^plot-[0-9]+[.]png$")
+  number <- max(0, as.numeric(sub("^plot-([0-9]+)[.]png$", "\\1", taken))) + seq_along(plots)
+  files  <- file.path(normalizePath(plotDir, winslash = "/", mustWork = TRUE), sprintf("plot-%.0f.png", number))
+  copied <- file.copy(file.path(from, plots), files)
+  if (!all(copied))
+    warning("Could not save ", paste(files[!copied], collapse = ", "), call. = FALSE)
+  stats::setNames(files[copied], plots[copied])
 }
