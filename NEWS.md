@@ -9,7 +9,7 @@
   browser, writes no HTML, and prints the status, errors, tables and plots with their
   path in the results as short text. `plotDir` saves the plots as PNG files and keeps
   those of earlier runs. The text stays below about 8,000 characters (`maxChars`),
-  however large the output is, and `show` prints single elements.
+  however large the output is, and `show` selects elements by their path or title.
 * `agentTestAll()` and `agentTestAnalysis()` write the messages of the analyses to a file
   next to the log, also with the second edition of testthat, and print at most 20
   failed tests.

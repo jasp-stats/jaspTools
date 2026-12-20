@@ -41,7 +41,6 @@
 agentTestAll <- function(logFile = NULL) {
   if (is.null(logFile))
     logFile <- tempfile(pattern = "jasp-test-results-", tmpdir = dirname(tempdir()), fileext = ".json")
-  unlink(agentMessagesFile(logFile), expand = FALSE) # of an earlier run with the same log file
 
   envirValue <- Sys.getenv("NOT_CRAN")
   Sys.setenv("NOT_CRAN" = "true")
@@ -55,6 +54,7 @@ agentTestAll <- function(logFile = NULL) {
   }, add = TRUE)
 
   modulePaths <- getModulePathsForTesting()
+  startMessagesFile(logFile)
 
   allResults <- list()
   for (modulePath in modulePaths) {
@@ -101,10 +101,10 @@ agentTestAnalysis <- function(name, logFile = NULL, includeAll = TRUE) {
   preserveSnapshotReferences(environment())
   if (is.null(logFile))
     logFile <- tempfile(pattern = paste0("jasp-test-", name, "-"), tmpdir = dirname(tempdir()), fileext = ".json")
-  unlink(agentMessagesFile(logFile), expand = FALSE) # of an earlier run with the same log file
 
   modulePath <- getModulePathFromRFunction(name)
   filesToTest <- getTestFilesMatchingName(name, modulePath, includeAll = includeAll)
+  startMessagesFile(logFile)
 
   envirValue <- Sys.getenv("NOT_CRAN")
   Sys.setenv("NOT_CRAN" = "true")
@@ -136,6 +136,9 @@ finishAgentTestRun <- function(allResults, modulePaths, logFile) {
 
 # The analyses can repeat the same message hundreds of times, so they go to a file next to the log.
 agentMessagesFile <- function(logFile) paste0(tools::file_path_sans_ext(logFile), "-messages.txt")
+
+# Empties the file, which an earlier run with the same log file can have filled. Every module of a run adds to it.
+startMessagesFile <- function(logFile) invisible(file.create(agentMessagesFile(logFile), showWarnings = FALSE))
 
 agentTestReporter <- function() {
   if ("LlmReporter" %in% getNamespaceExports("testthat"))

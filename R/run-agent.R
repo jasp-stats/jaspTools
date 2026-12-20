@@ -22,7 +22,7 @@
 #'   are in, for example `"descriptives"`. With several texts, the elements that have any of them.
 #' @param maxRows How many rows of each table to print.
 #' @param maxChars How many characters to print, approximately. `Inf` prints everything in full, except for
-#'   the rows beyond `maxRows`.
+#'   the rows beyond `maxRows`. Numbers always have five significant digits.
 #'
 #' @return The results, as [runAnalysis()] gives them, invisibly. Print them to see the summary again.
 #'   To show the results to a person, as JASP shows them, call [view()] on them.
@@ -67,6 +67,7 @@ agentRunAnalysis <- function(name, dataset = NULL, options, datasets = NULL, jas
 
 # Runs `code` while messages, and the errors that try() prints, go to a file. `finally` runs in any case.
 withMessagesInFile <- function(path, code, finally = NULL) {
+  withr::local_options(jaspTools.messagesInFile = TRUE) # for runQuietly()
   connection <- file(path, open = "a", encoding = "UTF-8")
   previous <- getConnection(sink.number(type = "message"))
   sink(connection, type = "message")
@@ -74,7 +75,7 @@ withMessagesInFile <- function(path, code, finally = NULL) {
     sink(previous, type = "message")
     close(connection)
     finally
-  })
+  }, add = TRUE)
   force(code)
 }
 
@@ -145,7 +146,8 @@ printOmittedElements <- function(elements) {
   kinds <- split(elements, factor(vapply(elements, function(element) paste0(element$type, "s in ", element$parent), "")))
   for (kind in utils::head(names(kinds), 10L)) {
     keys <- vapply(kinds[[kind]], `[[`, "", "name")
-    cat("  ", length(keys), " ", kind, ": ", paste(utils::head(keys, 3L), collapse = ", "), if (length(keys) > 3L) ", ...", "\n", sep = "")
+    cat("  ", length(keys), " ", shorten(kind, 200L), ": ", shorten(paste(utils::head(keys, 3L), collapse = ", "), 200L),
+        if (length(keys) > 3L) ", ...", "\n", sep = "")
   }
   if (length(kinds) > 10L)
     cat("  ", sum(lengths(kinds[-(1:10)])), " more in ", length(kinds) - 10L, " other places\n", sep = "")
@@ -165,7 +167,7 @@ describeResultElements <- function(elements, path, plotFiles, maxRows, cut = TRU
   for (name in setdiff(names(elements), c(".meta", "name", "errorMessage"))) {
     element <- elements[[name]]
     if (!is.list(element)) next
-    at    <- paste0(path, "$", deparse(as.name(name), backtick = TRUE))
+    at    <- paste0(path, "$", if (make.names(name) == name) name else paste0("`", gsub("([`\\\\])", "\\\\\\1", name), "`"))
     full  <- htmlToText(element[["title"]])
     title <- limit(full, 80L)
     error <- element[["error"]] # exact, because plots also have fields that start with "error"
@@ -222,34 +224,36 @@ cellText <- function(value) {
     value <- value$value
   if (is.numeric(value) && length(value) == 1L)
     return(format(value, digits = 5))
-  gsub("\n", " ", htmlToText(paste(unlist(value), collapse = ", ")), fixed = TRUE)
+  # with its tags, because <b> can also be the name of a column
+  gsub("\n", " ", decodeEntities(paste(unlist(value), collapse = ", ")), fixed = TRUE)
 }
 
 shorten <- function(x, max) ifelse(nchar(x) > max, paste0(substr(x, 1L, max - 3L), "..."), x)
 
-# The HTML tags that analyses use, with their attributes. Other text in angle brackets can be the name of a column or
-# a level, which the results hold as it is.
+# The HTML tags that analyses use, with their attributes. Other text in angle brackets can be the name of a column.
 htmlTag <- paste0("</?(a|b|br|center|code|div|em|font|h[1-6]|hr|i|img|li|ol|p|pre|small|span|strong|sub|sup|table|tbody|td|th|thead|tr|tt|u|ul)",
                   "(\\s+[a-z-]+\\s*=\\s*(\"[^\"]*\"|'[^']*'|[^\\s\"'>]+))*\\s*/?>")
 
 htmlToText <- function(x) {
   x <- gsub("<br ?/?>|</div>|</p>|</li>", "\n", paste(x, collapse = ""))
-  x <- gsub(htmlTag, "", x, perl = TRUE, ignore.case = TRUE)
+  trimws(decodeEntities(gsub(htmlTag, "", x, perl = TRUE, ignore.case = TRUE)))
+}
+
+decodeEntities <- function(x) {
   for (entity in list(c("&nbsp;", " "), c("&lt;", "<"), c("&gt;", ">"), c("&quot;", "\""), c("&#39;", "'"), c("&amp;", "&")))
     x <- gsub(entity[1L], entity[2L], x, fixed = TRUE)
-  trimws(x)
+  x
 }
 
 # The PNG files of the plots, as JASP draws them, by the name of each plot in the results. R deletes the originals when
-# it ends. The numbers continue after those in the folder, so that the files of an earlier run stay as they are.
+# it ends. They get numbers that are free in the folder, so that the files of an earlier run stay as they are.
 saveResultPlots <- function(plots, plotDir, from = getTempOutputLocation("html")) {
-  plots <- plots[file.exists(file.path(from, plots))]
   dir.create(plotDir, recursive = TRUE, showWarnings = FALSE)
-  taken  <- list.files(plotDir, "^plot-[0-9]+[.]png$")
-  number <- max(0, as.numeric(sub("^plot-([0-9]+)[.]png$", "\\1", taken))) + seq_along(plots)
-  files  <- file.path(normalizePath(plotDir, winslash = "/", mustWork = TRUE), sprintf("plot-%.0f.png", number))
-  copied <- file.copy(file.path(from, plots), files)
-  if (!all(copied))
-    warning("Could not save ", paste(files[!copied], collapse = ", "), call. = FALSE)
-  stats::setNames(files[copied], plots[copied])
+  plotDir <- normalizePath(plotDir, winslash = "/", mustWork = TRUE)
+  files   <- file.path(plotDir, sprintf("plot-%d.png", seq_len(length(plots) + length(list.files(plotDir)))))
+  files   <- utils::head(files[!file.exists(files)], length(plots))
+  saved   <- file.copy(file.path(from, plots), files)
+  if (!all(saved))
+    warning("Could not save these plots in ", plotDir, ": ", paste(plots[!saved], collapse = ", "), call. = FALSE)
+  stats::setNames(files[saved], plots[saved])
 }

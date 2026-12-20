@@ -42,7 +42,7 @@ are in, for example \code{"descriptives"}. With several texts, the elements that
 \item{maxRows}{How many rows of each table to print.}
 
 \item{maxChars}{How many characters to print, approximately. \code{Inf} prints everything in full, except for
-the rows beyond \code{maxRows}.}
+the rows beyond \code{maxRows}. Numbers always have five significant digits.}
 
 \item{x}{Results from \code{\link[=agentRunAnalysis]{agentRunAnalysis()}}.}
 

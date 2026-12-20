@@ -234,11 +234,14 @@ getTestFilesMatchingName <- function(name, modulePath, includeAll = TRUE) {
     sourceFiles <- testFiles[grepl("^test-(library|verified|other|regression|example)-.*\\.[rR]$", testFiles)]
     sourceFiles <- setdiff(sourceFiles, matchedFiles)
     escapedName <- gsub("([][{}()+*^$|\\\\?.])", "\\\\\\1", name)
-    pattern <- paste0('runAnalysis\\s*\\(\\s*(name\\s*=\\s*)?["\']', escapedName, '["\']|',
-                      'test_that\\s*\\(\\s*(desc\\s*=\\s*)?["\']', escapedName, '( \\(analysis [0-9]+\\))? (results match|runs without error)["\']')
+    title <- paste0("^", escapedName, "( \\(analysis [0-9]+\\))? (results match|runs without error)$")
     for (ef in sourceFiles) {
       content <- readLines(file.path(testsDir, ef), warn = FALSE)
-      if (any(grepl(name, content, fixed = TRUE)) && grepl(pattern, codeWithoutComments(content)))
+      if (!any(grepl(name, content, fixed = TRUE))) next
+
+      code <- tryCatch(parse(text = content, keep.source = FALSE), error = function(e) NULL)
+      # select a file that R cannot parse by its text, so that testthat reports the error
+      if (if (is.null(code)) any(grepl(paste0('runAnalysis\\(.*["\']', escapedName, '["\']'), content)) else testsAnalysis(code, name, title))
         matchedFiles <- c(matchedFiles, ef)
     }
   }
@@ -251,12 +254,23 @@ getTestFilesMatchingName <- function(name, modulePath, includeAll = TRUE) {
   return(matchedFiles)
 }
 
-# The code of a test file as one string. Code that R cannot parse keeps its comments: such a file is still selected, so
-# that testthat reports the error.
-codeWithoutComments <- function(lines) {
-  tokens <- tryCatch(utils::getParseData(parse(text = lines, keep.source = TRUE)), error = function(e) NULL)
-  if (is.null(tokens)) return(paste(lines, collapse = "\n"))
-  paste(tokens$text[tokens$terminal & tokens$token != "COMMENT"], collapse = " ")
+# Whether `code` calls runAnalysis() for the analysis `name`, or test_that() with a title that matches `title`.
+testsAnalysis <- function(code, name, title) {
+  if (is.call(code)) {
+    fun <- code[[1L]]
+    if (is.call(fun) && identical(fun[[1L]], quote(`::`)))
+      fun <- fun[[3L]]
+    argument <- function(definition, arg) tryCatch(match.call(definition, code)[[arg]], error = function(e) NULL)
+
+    if (identical(fun, quote(runAnalysis)) && identical(argument(runAnalysis, "name"), name))
+      return(TRUE)
+    if (identical(fun, quote(test_that)) && is.character(desc <- argument(testthat::test_that, "desc")) && grepl(title, desc))
+      return(TRUE)
+  }
+
+  parts <- as.list(code)
+  parts <- parts[vapply(parts, function(part) is.call(part) || is.pairlist(part), NA)]
+  any(vapply(parts, testsAnalysis, NA, name = name, title = title))
 }
 
 printSuccessFailureModules <- function(testResults) {
