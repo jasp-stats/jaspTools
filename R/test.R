@@ -240,8 +240,8 @@ getTestFilesMatchingName <- function(name, modulePath, includeAll = TRUE) {
       if (!any(grepl(name, content, fixed = TRUE))) next
 
       code <- tryCatch(parse(text = content, keep.source = FALSE), error = function(e) NULL)
-      # select a file that R cannot parse by its text, so that testthat reports the error
-      if (if (is.null(code)) any(grepl(paste0('runAnalysis\\(.*["\']', escapedName, '["\']'), content)) else testsAnalysis(code, name, title))
+      # a file that R cannot parse is selected if a string starts with the name, so that testthat reports the error
+      if (if (is.null(code)) any(grepl(paste0('["\']', escapedName, '\\b'), content)) else testsAnalysis(code, name, title))
         matchedFiles <- c(matchedFiles, ef)
     }
   }
@@ -254,17 +254,21 @@ getTestFilesMatchingName <- function(name, modulePath, includeAll = TRUE) {
   return(matchedFiles)
 }
 
-# Whether `code` calls runAnalysis() for the analysis `name`, or test_that() with a title that matches `title`.
+# Whether `code` calls runAnalysis() for the analysis `name`, or test_that() with a title that matches `title`. The
+# other arguments can be wrong, which is for the test to find out.
 testsAnalysis <- function(code, name, title) {
   if (is.call(code)) {
     fun <- code[[1L]]
     if (is.call(fun) && identical(fun[[1L]], quote(`::`)))
       fun <- fun[[3L]]
-    argument <- function(definition, arg) tryCatch(match.call(definition, code)[[arg]], error = function(e) NULL)
+    # the first argument of both functions: given by its name, or the first one without a name
+    args  <- as.list(code)[-1L]
+    given <- if (is.null(names(args))) character(length(args)) else names(args)
+    first <- function(argument) c(args[given == argument], args[given == ""], "")[[1L]]
 
-    if (identical(fun, quote(runAnalysis)) && identical(argument(runAnalysis, "name"), name))
+    if (identical(fun, quote(runAnalysis)) && identical(first("name"), name))
       return(TRUE)
-    if (identical(fun, quote(test_that)) && is.character(desc <- argument(testthat::test_that, "desc")) && grepl(title, desc))
+    if (identical(fun, quote(test_that)) && is.character(first("desc")) && grepl(title, first("desc")))
       return(TRUE)
   }
 

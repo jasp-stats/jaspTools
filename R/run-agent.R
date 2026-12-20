@@ -67,7 +67,6 @@ agentRunAnalysis <- function(name, dataset = NULL, options, datasets = NULL, jas
 
 # Runs `code` while messages, and the errors that try() prints, go to a file. `finally` runs in any case.
 withMessagesInFile <- function(path, code, finally = NULL) {
-  withr::local_options(jaspTools.messagesInFile = TRUE) # for runQuietly()
   connection <- file(path, open = "a", encoding = "UTF-8")
   previous <- getConnection(sink.number(type = "message"))
   sink(connection, type = "message")
@@ -75,7 +74,8 @@ withMessagesInFile <- function(path, code, finally = NULL) {
     sink(previous, type = "message")
     close(connection)
     finally
-  }, add = TRUE)
+  })
+  withr::local_options(jaspTools.messagesFile = connection) # for runQuietly()
   force(code)
 }
 
@@ -167,7 +167,7 @@ describeResultElements <- function(elements, path, plotFiles, maxRows, cut = TRU
   for (name in setdiff(names(elements), c(".meta", "name", "errorMessage"))) {
     element <- elements[[name]]
     if (!is.list(element)) next
-    at    <- paste0(path, "$", if (make.names(name) == name) name else paste0("`", gsub("([`\\\\])", "\\\\\\1", name), "`"))
+    at    <- paste0(path, if (make.names(name) == name) paste0("$", name) else paste0("[[", encodeString(name, quote = "\""), "]]"))
     full  <- htmlToText(element[["title"]])
     title <- limit(full, 80L)
     error <- element[["error"]] # exact, because plots also have fields that start with "error"

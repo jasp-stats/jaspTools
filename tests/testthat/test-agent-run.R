@@ -30,7 +30,7 @@ test_that("the summary shows the path and errors of elements in containers", {
 
   out <- capture.output(print(x))
   expect_true(all(c("[container] results$results$myContainer", "  ERROR: The model failed", "badly") %in% out))
-  expect_true('[table] "My Table"  results$results$myContainer$collection$`a-b`' %in% out)
+  expect_true('[table] "My Table"  results$results$myContainer$collection[["a-b"]]' %in% out)
   expect_true(all(c("  ERROR: no data", "  (no rows)") %in% out))
   expect_true('[plot] "Plot"  results$results$myContainer$collection$myPlot' %in% out)
   expect_true("Some text" %in% out)
@@ -157,7 +157,10 @@ test_that("plots are saved as files, named by their place in the results", {
   expect_identical(basename(c(files, again)), c("plot-1.png", "plot-2.png"))
   expect_identical(c(readLines(files), readLines(again)), c("a png", "another png"))
   dir.create(file.path(from, "plots", "plot-3.png"))
-  expect_identical(basename(saveResultPlots("resources/_1_t2.png", file.path(from, "plots"), from)), "plot-4.png")
+  dir.create(file.path(from, "plots", "PLOT-4.PNG")) # the same name on Windows and macOS
+  last <- saveResultPlots("resources/_1_t2.png", file.path(from, "plots"), from)
+  expect_identical(readLines(last), "another png")
+  expect_true(basename(last) %in% c("plot-4.png", "plot-5.png"))
 
   x <- agentResults(myPlot = list(title = "Plot", data = "resources/_0_t1.png", width = 480, height = 320))
   attr(x, "plotFiles") <- files
@@ -221,10 +224,16 @@ test_that("regression tests are found by their calls, not by their layout or com
   add("test-regression-title.R", 'test_that("Correlation (analysis 2) results match", {})')
   add("test-regression-text.R", "x <- 'runAnalysis(\"Correlation\", data, options)'", "runAnalysis", '("Correlation")')
   add("test-regression-comment.R", '# runAnalysis("Correlation", data, options)', 'runAnalysis("Other", data, options)')
+  add("test-regression-typo.R", 'runAnalysis("Correlation", data, options, quite = TRUE)')
+  add("test-regression-dots.R", 'run <- function(...) runAnalysis("Correlation", ...)')
+  # files that R cannot parse: their error should show
   add("test-regression-broken.R", 'runAnalysis("Correlation", data, options', "x <- }")
+  add("test-regression-brokenlines.R", "runAnalysis (", '  "Correlation", data, options', "x <- }")
+  add("test-library-broken.R", 'test_that("Correlation results match", {', "x <- }")
+  add("test-library-brokenother.R", 'test_that("CorrelationBayesian results match", {', "x <- }")
 
   expect_setequal(getTestFilesMatchingName("Correlation", dirname(dirname(testsDir))),
-                  paste0("test-regression-", c("lines", "named", "title", "broken"), ".R"))
+                  c(paste0("test-regression-", c("lines", "named", "title", "typo", "dots", "broken", "brokenlines"), ".R"), "test-library-broken.R"))
 })
 
 test_that("an error without a message does not stop the summary", {
@@ -278,7 +287,7 @@ test_that("show finds titles of containers, the end of long titles, and several 
 
 test_that("maxChars = Inf prints all notes, and the printed paths are R code", {
   notes <- lapply(1:7, function(i) list(symbol = "", text = paste("note", i)))
-  x     <- agentResults(`a\`b c` = mockTable(list(list(var = "a", p = 1)), notes))
+  x     <- agentResults(`a\`b "c"\n` = mockTable(list(list(var = "a", p = 1)), notes))
   expect_true("  note 7" %in% capture.output(print(x, maxChars = Inf)))
 
   results <- x
@@ -304,8 +313,16 @@ test_that("messages of an analysis reach the file in both editions of testthat",
     path <- withr::local_tempfile()
     withMessagesInFile(path, runQuietly(function() message("from the analysis"), list(), quiet = TRUE))
     expect_identical(readLines(path), "from the analysis")
-    expect_null(getOption("jaspTools.messagesInFile"))
+    expect_null(getOption("jaspTools.messagesFile"))
   }
+
+  # also when the test captures what goes to stderr()
+  testthat::local_edition(2)
+  path <- withr::local_tempfile()
+  withMessagesInFile(path, captured <- capture.output(
+    runQuietly(function() message("from the analysis"), list(), quiet = TRUE), type = "message"))
+  expect_identical(captured, character())
+  expect_identical(readLines(path), "from the analysis")
 })
 
 test_that("an ordinary test run does not get the messages that testthat discards", {

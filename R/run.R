@@ -142,8 +142,9 @@ runQuietly <- function(fun, args, quiet) {
     },
     message = function(m) {
       # The second edition of testthat discards messages before they reach the file of withMessagesInFile()
-      if (getOption("jaspTools.messagesInFile", FALSE) && insideTestEnvironment() && testthat::edition_get() < 3)
-        cat(conditionMessage(m), file = stderr())
+      messagesFile <- getOption("jaspTools.messagesFile")
+      if (!is.null(messagesFile) && insideTestEnvironment() && testthat::edition_get() < 3)
+        cat(conditionMessage(m), file = messagesFile)
     }
   )
 }
