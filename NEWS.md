@@ -1,5 +1,14 @@
 # Development version
 
+* New `makeVerifiedTest()` writes `tests/testthat/test-verified-<name>.R`: a
+  test that compares cells of the tables of an analysis with independent
+  reference values (R, SPSS, a textbook). It takes the options and data of
+  the analysis, or a `.jasp` file, runs the analysis first, and writes nothing
+  when a value does not match its reference.
+* New `expect_reference_values()` is the expectation of such tests, and
+  `tableValue()` reads one table cell by the name of its table, the cells
+  that identify its row, and its column. `testAnalysis()` includes the
+  generated tests.
 * Generated tests now call `examplePath(filename, source)` with an explicit
   source of `"library"`, `"verified"` or `"other"`. Existing tests can use
   the same call without regenerating their expected results.

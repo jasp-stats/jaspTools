@@ -242,6 +242,39 @@ Regeneration reports previously named outputs that would lose their expectation.
 When retiring an output intentionally, remove its expectation and reference
 together in the reviewed change.
 
+#### Verified tests
+
+A snapshot shows that the output did not change. A verified test shows that
+it is right: it compares table cells with reference values obtained elsewhere.
+`makeVerifiedTest()` writes one as `tests/testthat/test-verified-<name>.R`,
+with its data next to it.
+
+```r
+options <- analysisOptions("TTestOneSample")
+options$dependent <- "V1"
+options$testValue <- 3
+
+makeVerifiedTest("TTestOneSample", "OSTT.csv", options, name = "ostt",
+  reference = "https://jasp-stats.github.io/jasp-verification-project/t-tests.html",
+  values = list(
+    list(name = "t",  table = "ttest", row = list(v = "V1"), col = "t",  ref = 20, sources = c("R", "SPSS")),
+    list(name = "df", table = "ttest", row = list(v = "V1"), col = "df", ref = 99)
+  ))
+```
+
+`table` is the name the analysis gave the table, `row` the cells that
+identify one row (leave it out for a table with one row) and `col` the
+column. The analysis runs first, and no test is written when a value differs
+from its reference by more than `tolerance`. The generated test calls
+`expect_reference_values()`, which also works in handwritten tests, as does
+`tableValue()` for a single cell.
+
+Such a test names its options, so regenerate or edit it when the module
+renames one of them. With `makeVerifiedTest(jaspFile = "OSTT.jasp", values = ...)`
+the test runs the analysis of a `.jasp` file with `runAnalysisFromJaspFile()`.
+The form of the analysis then upgrades the saved options, and the file is
+stored in `tests/testthat/jaspfiles/verified/`.
+
 #### Migrating existing module tests
 
 `migrateSnapshotTests()` inventories inline table checks across the configured
