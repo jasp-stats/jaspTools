@@ -228,13 +228,15 @@ getTestFilesMatchingName <- function(name, modulePath, includeAll = TRUE) {
 
   # Pass 2: scan test-{library,verified,other}-* files for runAnalysis("name", ...) calls, or for the test_that()
   # titles of the generated tests, which run the R syntax of the analysis ("name results match",
-  # "name (analysis 2) runs without error")
+  # "name (analysis 2) runs without error") or an analysis of a .jasp file (makeVerifiedTest():
+  # "name matches independent reference values")
   if (includeAll) {
     sourceFiles <- testFiles[grepl("^test-(library|verified|other)-.*\\.[rR]$", testFiles)]
     sourceFiles <- setdiff(sourceFiles, matchedFiles)
     escapedName <- gsub("([][{}()+*^$|\\\\?.])", "\\\\\\1", name)
     pattern <- paste0('runAnalysis\\(\\s*["\']', escapedName, '["\']|',
-                      'test_that\\(\\s*["\']', escapedName, '( \\(analysis [0-9]+\\))? (results match|runs without error)["\']')
+                      'test_that\\(\\s*["\']', escapedName, '( \\(analysis [0-9]+\\))? (results match|runs without error)["\']|',
+                      'test_that\\(\\s*["\']', escapedName, ' matches independent reference values')
     for (ef in sourceFiles) {
       content <- readLines(file.path(testsDir, ef), warn = FALSE)
       if (any(grepl(pattern, content)))
