@@ -73,9 +73,11 @@ written when a value is not found or differs from its reference.
 
 There are two ways to say what to run:
 \itemize{
-\item \code{analysis}, \code{dataset} and \code{options}: the test sets the options that differ
-from the defaults of the analysis and calls \code{\link[=runAnalysis]{runAnalysis()}}. A data frame
-or csv file is stored next to the test as \verb{<name>.csv}.
+\item \code{analysis}, \code{dataset} and \code{options}: the test calls \code{\link[=runAnalysis]{runAnalysis()}} with
+the options explicitly set on \code{\link[=analysisOptions]{analysisOptions()}} or supplied in a plain
+list. Options that match the empty form's defaults are kept because those
+defaults can change with the data or other options. A data frame or csv
+file is stored next to the test as \verb{<name>.csv}.
 \item \code{jaspFile}: the test runs an analysis of a .jasp file with the data and
 options saved in it, with \code{\link[=runAnalysisFromJaspFile]{runAnalysisFromJaspFile()}}. The file is copied
 to \verb{tests/testthat/jaspfiles/verified/}.

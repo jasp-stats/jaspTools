@@ -11,9 +11,11 @@
 #' written when a value is not found or differs from its reference.
 #'
 #' There are two ways to say what to run:
-#' * `analysis`, `dataset` and `options`: the test sets the options that differ
-#'   from the defaults of the analysis and calls [runAnalysis()]. A data frame
-#'   or csv file is stored next to the test as `<name>.csv`.
+#' * `analysis`, `dataset` and `options`: the test calls [runAnalysis()] with
+#'   the options explicitly set on [analysisOptions()] or supplied in a plain
+#'   list. Options that match the empty form's defaults are kept because those
+#'   defaults can change with the data or other options. A data frame or csv
+#'   file is stored next to the test as `<name>.csv`.
 #' * `jaspFile`: the test runs an analysis of a .jasp file with the data and
 #'   options saved in it, with [runAnalysisFromJaspFile()]. The file is copied
 #'   to `tests/testthat/jaspfiles/verified/`.
@@ -137,7 +139,7 @@ makeVerifiedTest <- function(analysis, dataset = NULL, options = NULL, values, n
     data <- stageVerifiedDataset(dataset, paste0(name, ".csv"), stage)
     fixture <- if (!is.null(data$staged)) file.path(testDir, basename(data$staged))
     staged  <- data$staged
-    set <- verifiedTestOptions(analysis, options)
+    set <- verifiedTestOptions(options)
     run <- function() {
       testOptions <- analysisOptions(analysis)
       for (option in names(set))
@@ -255,22 +257,14 @@ csvColumnsReadDifferently <- function(path) {
 
 # ---- the options ------------------------------------------------------------------
 
-# The options the test sets on analysisOptions(analysis). Options from analysisOptions() remember which were set;
-# of a complete list (a .jasp file, a json string) those that differ from the defaults of the form.
-verifiedTestOptions <- function(analysis, options) {
+# Only jaspFormOptions tracks assignments. Treat every option in a plain list as explicit.
+verifiedTestOptions <- function(options) {
   if (inherits(options, "jaspFormOptions"))
     return(formOptionsAsList(options))
 
-  defaults <- formOptionsAsList(analysisOptions(analysis), onlySet = FALSE)
   options <- options[names(options) != ".meta" & nzchar(names(options)) & !vapply(options, is.null, logical(1L))]
   attributes(options) <- list(names = names(options))
-  # The defaults leave out empty lists, and hold whole numbers as integers where a file holds 320.0
-  same <- function(default, option) {
-    identical(default, option) || (is.null(default) && is.list(option) && length(option) == 0L) ||
-      (is.numeric(default) && is.numeric(option) && is.null(names(default)) && is.null(names(option)) &&
-         length(default) == length(option) && !anyNA(default) && !anyNA(option) && all(default == option))
-  }
-  options[!vapply(names(options), function(option) same(defaults[[option]], options[[option]]), logical(1L))]
+  options
 }
 
 optionLines <- function(options) {

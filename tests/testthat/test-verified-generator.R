@@ -81,17 +81,26 @@ test_that("a verified test is written with its options, data and reference value
   expect_true(setup$runs$seeded)
 })
 
-test_that("a complete list of options is reduced to the options that differ from the defaults", {
+test_that("verified tests keep explicit options even when they match the empty form's defaults", {
   setup <- verifiedSetup()
   complete <- list(.meta = list(dependent = list(shouldEncode = TRUE)),
                    dependent = list(value = "V1", types = "scale"), testValue = 3, effectSize = FALSE,
                    plotWidth = 480, ciLevel = 0.95, tests = list(), added = "x")
-  expect_identical(verifiedTestOptions("TTestOneSample", complete),
-                   list(dependent = list(value = "V1", types = "scale"), testValue = 3, added = "x"))
+  made <- suppressMessages(makeVerifiedTest("TTestOneSample", NULL, complete, verifiedValues(),
+                                            module.dir = setup$module))
+  expected <- complete
+  expected$.meta <- NULL
+  expect_identical(setup$runs$options, expected)
+
+  setup$runs$options <- NULL
+  check <- testthat::test_file(made[1L], reporter = "silent", load_package = "none",
+                               env = new.env(parent = asNamespace("jaspTools")))
+  expect_false(any(as.data.frame(check)$error))
+  expect_identical(setup$runs$options, expected)
 
   set <- analysisOptions("TTestOneSample")
   set$effectSize <- FALSE # set to its default: kept, as runAnalysis() gives it to the form
-  expect_identical(verifiedTestOptions("TTestOneSample", set), list(effectSize = FALSE))
+  expect_identical(verifiedTestOptions(set), list(effectSize = FALSE))
 
   expect_identical(optionLines(list(a = 0.95, "b c" = 1:2, d = c(x = 1/3))),
                    c("  options$a <- 0.95", '  options[["b c"]] <- 1:2', "  options$d <- c(x = 0.33333333333333331)"))
